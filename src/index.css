@@ -1,0 +1,73 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    --navy-primary: #0B192C;
+    --emerald-secondary: #059669;
+    --emerald-bright: #10B981;
+    --amber-urgency: #F59E0B;
+    --surface-canvas: #FFFFFF;
+    --surface-neutral-1: #F8FAFC;
+    --surface-neutral-2: #F1F5F9;
+    --border-hairline: #E2E8F0;
+    --text-primary: #0F172A;
+    --text-muted: #64748B;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    color: var(--text-primary);
+    background-color: var(--surface-canvas);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4 {
+    text-wrap: balance;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle range slider */
+input[type="range"].autopool-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  background: #E2E8F0;
+  outline: none;
+}
+
+input[type="range"].autopool-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: #0B192C;
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 1px 4px rgba(11, 25, 44, 0.25);
+  cursor: pointer;
+}
+
+input[type="range"].autopool-range::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: #0B192C;
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 1px 4px rgba(11, 25, 44, 0.25);
+  cursor: pointer;
+}
+

@@ -1,0 +1,6 @@
+{
+  "name": "Bharat AutoPool",
+  "description": "Collaborative automotive group-buying fintech platform for the Indian market. Unlock fleet-level dealer rebates on new cars with refundable escrow commitments.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
