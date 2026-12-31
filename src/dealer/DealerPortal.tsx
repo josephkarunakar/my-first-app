@@ -13,6 +13,7 @@ import {
   IndianRupee,
   Layers,
   Menu,
+  MessageSquare,
   ShieldCheck,
   Store,
   Truck,
@@ -27,6 +28,7 @@ import { NotificationCenter } from '../components/NotificationCenter';
 import { AuthAccountModal } from '../components/AuthAccountModal';
 import { FulfillmentTrackerModal } from '../components/FulfillmentTrackerModal';
 import { KycVaultModal } from '../components/KycVaultModal';
+import { NegotiationChatModal } from '../components/NegotiationChatModal';
 
 type DealerNavId = 'tenders' | 'bids' | 'allocations';
 type TenderFilter = 'All' | 'Ready' | 'My Bids';
@@ -53,6 +55,9 @@ export const DealerPortal: React.FC<DealerPortalProps> = ({ onSwitchPortal }) =>
     cloudSynced,
     submitDealerBid,
     updateBookingFulfillment,
+    negotiationMessages,
+    sendNegotiationMessage,
+    respondToCounterOffer,
   } = useAutoPool();
 
   const [activeNav, setActiveNav] = useState<DealerNavId>('tenders');
@@ -63,6 +68,7 @@ export const DealerPortal: React.FC<DealerPortalProps> = ({ onSwitchPortal }) =>
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [fulfillmentBooking, setFulfillmentBooking] = useState<PoolBooking | null>(null);
   const [kycVaultBookingId, setKycVaultBookingId] = useState<string | null>(null);
+  const [chatPool, setChatPool] = useState<NegotiationPool | null>(null);
 
   // Bid Drawer / Modal State
   const [biddingPool, setBiddingPool] = useState<NegotiationPool | null>(null);
@@ -621,17 +627,27 @@ export const DealerPortal: React.FC<DealerPortalProps> = ({ onSwitchPortal }) =>
                             {formatAdminLakhs(pool.standardOnRoadPrice * pool.bookedBuyers)}
                           </span>
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => openBidModal(pool)}
-                          className={`px-4 py-2 text-xs font-bold rounded-lg whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                            existingBid
-                              ? 'bg-white text-[#0B192C] border border-[#0B192C] hover:bg-[#F8FAFC]'
-                              : 'bg-[#0B192C] text-white hover:bg-[#162B47]'
-                          }`}
-                        >
-                          {existingBid ? 'Revise Bid' : 'Submit Fleet Bid'}
-                        </button>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setChatPool(pool)}
+                            className="px-3 py-2 text-xs font-bold rounded-lg bg-[#F8FAFC] text-[#0B192C] border border-[#E2E8F0] hover:border-[#0B192C] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+                          >
+                            <MessageSquare className="w-3.5 h-3.5 text-[#059669]" />
+                            Chat
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openBidModal(pool)}
+                            className={`px-4 py-2 text-xs font-bold rounded-lg whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                              existingBid
+                                ? 'bg-white text-[#0B192C] border border-[#0B192C] hover:bg-[#F8FAFC]'
+                                : 'bg-[#0B192C] text-white hover:bg-[#162B47]'
+                            }`}
+                          >
+                            {existingBid ? 'Revise Bid' : 'Submit Fleet Bid'}
+                          </button>
+                        </div>
                       </div>
                     </article>
                   );
@@ -1112,6 +1128,22 @@ export const DealerPortal: React.FC<DealerPortalProps> = ({ onSwitchPortal }) =>
           );
         }}
       />
+
+      {chatPool && activeDealer && (
+        <NegotiationChatModal
+          isOpen={Boolean(chatPool)}
+          onClose={() => setChatPool(null)}
+          poolId={chatPool.id}
+          poolTitle={`${chatPool.vehicleModel} (${chatPool.city})`}
+          standardOnRoadPrice={chatPool.standardOnRoadPrice}
+          currentQuotePrice={chatPool.finalNegotiatedPrice}
+          actorRole="dealer"
+          actorName={activeDealer.dealerName}
+          messages={negotiationMessages}
+          onSendMessage={sendNegotiationMessage}
+          onRespondOffer={respondToCounterOffer}
+        />
+      )}
     </div>
   );
 };

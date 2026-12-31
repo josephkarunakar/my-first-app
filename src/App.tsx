@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Suspense, lazy, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Cloud,
@@ -40,8 +40,25 @@ import { BulkInquiryModal } from './components/BulkInquiryModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { LanguageProvider, LanguageSwitcher, useLanguage } from './i18n/LanguageContext';
-import { AdminDashboard } from './admin/AdminDashboard';
-import { DealerPortal } from './dealer/DealerPortal';
+import { NegotiationChatModal } from './components/NegotiationChatModal';
+
+const AdminDashboard = lazy(() =>
+  import('./admin/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
+);
+const DealerPortal = lazy(() =>
+  import('./dealer/DealerPortal').then((m) => ({ default: m.DealerPortal }))
+);
+
+function PortalLoadingFallback({ label }: { label: string }) {
+  return (
+    <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6">
+      <div className="flex flex-col items-center gap-3 text-center">
+        <div className="w-8 h-8 rounded-full border-2 border-[#0B192C]/20 border-t-[#059669] animate-spin" />
+        <p className="text-xs font-bold text-[#0B192C]">{label}</p>
+      </div>
+    </div>
+  );
+}
 
 interface PendingCommitment {
   pool: CarPool;
@@ -71,6 +88,9 @@ function AutoPoolShell() {
     referralInvites,
     addReferralInvite,
     addBulkInquiry,
+    negotiationMessages,
+    sendNegotiationMessage,
+    respondToCounterOffer,
   } = useAutoPool();
   const { t } = useLanguage();
 
@@ -99,6 +119,7 @@ function AutoPoolShell() {
   const [waitlistPool, setWaitlistPool] = useState<CarPool | null>(null);
   const [referralsOpen, setReferralsOpen] = useState(false);
   const [bulkInquiryOpen, setBulkInquiryOpen] = useState(false);
+  const [buyerChatPoolId, setBuyerChatPoolId] = useState<string | null>(null);
 
   const waitlistCounts = useMemo(() => {
     const map: Record<string, number> = {};
@@ -125,11 +146,19 @@ function AutoPoolShell() {
   );
 
   if (portalMode === 'admin') {
-    return <AdminDashboard onSwitchPortal={setPortalMode} />;
+    return (
+      <Suspense fallback={<PortalLoadingFallback label="Loading Admin Operations Portal..." />}>
+        <AdminDashboard onSwitchPortal={setPortalMode} />
+      </Suspense>
+    );
   }
 
   if (portalMode === 'dealer') {
-    return <DealerPortal onSwitchPortal={setPortalMode} />;
+    return (
+      <Suspense fallback={<PortalLoadingFallback label="Loading Dealer Bidding Portal..." />}>
+        <DealerPortal onSwitchPortal={setPortalMode} />
+      </Suspense>
+    );
   }
 
   const handleNavigate = (tab: AppTab) => {
@@ -347,6 +376,7 @@ function AutoPoolShell() {
             onInspectPool={handleInspectPool}
             onOpenFulfillment={(booking) => setFulfillmentBooking(booking)}
             onOpenKycVault={(booking) => setKycVaultBookingId(booking.id)}
+            onOpenNegotiationChat={(poolId) => setBuyerChatPoolId(poolId)}
           />
         )}
       </main>
@@ -463,6 +493,31 @@ function AutoPoolShell() {
           return rec;
         }}
       />
+
+      {(() => {
+        const chatPool = buyerChatPoolId
+          ? syncedBuyerPools.find((p) => p.id === buyerChatPoolId)
+          : null;
+        if (!chatPool) return null;
+        return (
+          <NegotiationChatModal
+            isOpen={Boolean(chatPool)}
+            onClose={() => setBuyerChatPoolId(null)}
+            poolId={chatPool.id}
+            poolTitle={`${chatPool.brand} ${chatPool.model} (${selectedCity})`}
+            standardOnRoadPrice={
+              chatPool.standardOnRoadRef ||
+              Math.round((chatPool.variants[0]?.exShowroom || 1000000) * 1.18)
+            }
+            currentQuotePrice={chatPool.publishedDealerQuote ?? null}
+            actorRole="buyer"
+            actorName={authUser?.displayName || 'Buyer Member'}
+            messages={negotiationMessages}
+            onSendMessage={sendNegotiationMessage}
+            onRespondOffer={respondToCounterOffer}
+          />
+        );
+      })()}
     </div>
   );
 }

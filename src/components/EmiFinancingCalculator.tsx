@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Building2,
   Calculator,
   ChevronDown,
   ChevronUp,
@@ -7,6 +8,9 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { formatINR, formatLakhs } from '../data/poolsData';
+import { BankOfferDetail, BankPreApprovalModal } from './BankPreApprovalModal';
+import { LoanPreApprovalRecord } from '../admin/adminTypes';
+import { useAutoPool } from '../store/AutoPoolContext';
 
 interface EmiFinancingCalculatorProps {
   poolOnRoad: number;
@@ -22,14 +26,18 @@ interface BankRatePreset {
   id: string;
   bank: string;
   rate: number;
+  processingFee: number;
+  maxLtvPct: number;
+  turnaround: string;
   tag: string;
 }
 
 const BANK_PRESETS: BankRatePreset[] = [
-  { id: 'sbi', bank: 'SBI Auto', rate: 8.65, tag: 'Fleet Slab' },
-  { id: 'hdfc', bank: 'HDFC Bank', rate: 8.85, tag: 'Instant E-KYC' },
-  { id: 'icici', bank: 'ICICI Auto', rate: 8.95, tag: 'Zero Foreclosure*' },
-  { id: 'axis', bank: 'Axis Bank', rate: 9.10, tag: 'Low Processing' },
+  { id: 'sbi', bank: 'SBI Auto Loan', rate: 8.65, processingFee: 1500, maxLtvPct: 90, turnaround: '24 hrs', tag: 'Lowest Rate' },
+  { id: 'hdfc', bank: 'HDFC Bank', rate: 8.85, processingFee: 3500, maxLtvPct: 90, turnaround: '15 mins', tag: 'Instant E-KYC' },
+  { id: 'icici', bank: 'ICICI Auto', rate: 8.95, processingFee: 2999, maxLtvPct: 85, turnaround: '2 hrs', tag: 'Zero Foreclosure*' },
+  { id: 'axis', bank: 'Axis Bank', rate: 9.10, processingFee: 2500, maxLtvPct: 88, turnaround: '4 hrs', tag: 'Low Processing' },
+  { id: 'kotak', bank: 'Kotak Prime', rate: 9.20, processingFee: 3200, maxLtvPct: 85, turnaround: '30 mins', tag: 'Flexi Tenure' },
 ];
 
 const TENURE_PRESETS = [24, 36, 48, 60, 72, 84];
@@ -60,12 +68,15 @@ export const EmiFinancingCalculator: React.FC<EmiFinancingCalculatorProps> = ({
   const minDown = Math.max(stepSize, Math.floor((poolOnRoad * 0.1) / stepSize) * stepSize);
   const maxDown = Math.max(minDown + stepSize, Math.floor((poolOnRoad * 0.8) / stepSize) * stepSize);
 
+  const { submitLoanPreApproval } = useAutoPool();
   const [downPayment, setDownPayment] = useState<number>(() =>
     Math.min(maxDown, Math.max(minDown, roundToStep(poolOnRoad * 0.2, stepSize)))
   );
   const [tenureMonths, setTenureMonths] = useState<number>(60);
   const [interestRate, setInterestRate] = useState<number>(8.85);
   const [showSchedule, setShowSchedule] = useState<boolean>(false);
+  const [selectedOffer, setSelectedOffer] = useState<BankOfferDetail | null>(null);
+  const [preApprovalBanner, setPreApprovalBanner] = useState<string | null>(null);
 
   // Re-clamp smoothly if user switches vehicle/variant/city and changes the on-road price dramatically
   useEffect(() => {
@@ -566,6 +577,120 @@ export const EmiFinancingCalculator: React.FC<EmiFinancingCalculatorProps> = ({
           </div>
         )}
       </div>
+
+      {/* Multi-Bank Loan Pre-Approval & Offer Comparison */}
+      <div className="border-t border-[#E2E8F0] pt-5 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Building2 className="w-4 h-4 text-[#0B192C]" />
+            <h3 className="text-sm font-extrabold text-[#0B192C]">
+              Multi-Bank Loan Offer Comparison &amp; Instant Pre-Approval
+            </h3>
+          </div>
+          <span className="text-[11px] font-semibold text-[#64748B] tabular-nums">
+            For {formatINR(metrics.poolPrincipal)} loan · {tenureMonths} months
+          </span>
+        </div>
+
+        {preApprovalBanner && (
+          <div className="bg-[#ECFDF5] border border-[#A7F3D0] rounded-lg px-3.5 py-2 text-xs font-semibold text-[#065F46]">
+            {preApprovalBanner}
+          </div>
+        )}
+
+        <div className="overflow-x-auto border border-[#E2E8F0] rounded-xl">
+          <table className="w-full text-left border-collapse text-xs tabular-nums">
+            <thead>
+              <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+                <th className="py-2.5 px-4">Partner Bank</th>
+                <th className="py-2.5 px-3 text-right">Interest (p.a.)</th>
+                <th className="py-2.5 px-3 text-right">Monthly EMI</th>
+                <th className="py-2.5 px-3 text-right">Total Interest</th>
+                <th className="py-2.5 px-3 text-right">Proc. Fee</th>
+                <th className="py-2.5 px-3">Approval</th>
+                <th className="py-2.5 px-4 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E2E8F0]">
+              {BANK_PRESETS.map((bank, idx) => {
+                const mRate = bank.rate / 12 / 100;
+                const factor = Math.pow(1 + mRate, tenureMonths);
+                const emi = Math.round(
+                  (metrics.poolPrincipal * mRate * factor) / Math.max(0.0001, factor - 1)
+                );
+                const totalInterest = Math.max(0, emi * tenureMonths - metrics.poolPrincipal);
+                const offerDetail: BankOfferDetail = {
+                  ...bank,
+                  emi,
+                  totalInterest,
+                };
+                return (
+                  <tr
+                    key={bank.id}
+                    className={idx === 0 ? 'bg-[#ECFDF5]/40' : 'hover:bg-[#F8FAFC]'}
+                  >
+                    <td className="py-2.5 px-4">
+                      <div className="font-bold text-[#0B192C] flex items-center gap-1.5">
+                        {bank.bank}
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                            idx === 0
+                              ? 'bg-[#059669] text-white'
+                              : 'bg-[#F1F5F9] text-[#44474C]'
+                          }`}
+                        >
+                          {bank.tag}
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-[#64748B]">Up to {bank.maxLtvPct}% on-road LTV</div>
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-extrabold text-[#0B192C]">
+                      {bank.rate.toFixed(2)}%
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-extrabold text-[#059669]">
+                      {formatINR(emi)}
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-[#44474C]">
+                      {formatLakhs(totalInterest)}
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-[#44474C]">
+                      {formatINR(bank.processingFee)}
+                    </td>
+                    <td className="py-2.5 px-3 text-[#44474C]">{bank.turnaround}</td>
+                    <td className="py-2.5 px-4 text-right">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setInterestRate(bank.rate);
+                          setSelectedOffer(offerDetail);
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-[#0B192C] hover:bg-[#162B47] text-white text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                      >
+                        Pre-Approve
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <BankPreApprovalModal
+        offer={selectedOffer}
+        loanAmount={metrics.poolPrincipal}
+        tenureMonths={tenureMonths}
+        vehicleLabel={vehicleLabel}
+        cityLabel={cityLabel}
+        onClose={() => setSelectedOffer(null)}
+        onSubmitApplication={(rec: Omit<LoanPreApprovalRecord, 'id' | 'createdAt'>) => {
+          submitLoanPreApproval(rec);
+          setPreApprovalBanner(
+            `${rec.status}: ${rec.bankName} reference ${rec.sanctionRef} issued for ${rec.applicantName} (${formatINR(rec.estimatedEmi)}/mo).`
+          );
+        }}
+      />
     </section>
   );
 };

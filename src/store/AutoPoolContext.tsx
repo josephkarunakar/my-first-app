@@ -47,6 +47,8 @@ import {
   BulkInquiryRecord,
   DealerBid,
   DealerPartner,
+  LoanPreApprovalRecord,
+  NegotiationMessage,
   NegotiationPool,
   PoolBuyerSlot,
   PoolNegotiationStatus,
@@ -203,6 +205,30 @@ const INITIAL_REFERRAL_INVITES: ReferralInviteRecord[] = [
   },
 ];
 
+const INITIAL_NEGOTIATION_MESSAGES: NegotiationMessage[] = [
+  {
+    id: 'msg-1',
+    poolId: 'pool-hyd-creta',
+    senderName: 'Kun Hyundai, Banjara Hills',
+    senderRole: 'dealer',
+    message:
+      'We have 20 Pearl White and Abyss Black Creta SX (O) chassis units in our Hyderabad stockyard ready for immediate PDI.',
+    counterOfferPrice: 1730000,
+    counterPerks: ['Zero-Dep Insurance', 'Zero Handling'],
+    offerStatus: 'Pending',
+    createdAt: '26 mins ago',
+  },
+  {
+    id: 'msg-2',
+    poolId: 'pool-hyd-creta',
+    senderName: 'Operations Admin',
+    senderRole: 'admin',
+    message:
+      'Cohort confirmed at 20/20 escrow buyers. Can you include 5-year extended warranty or trim another ₹15,000 per unit to lock the award today?',
+    createdAt: '12 mins ago',
+  },
+];
+
 interface PersistedState {
   pools: NegotiationPool[];
   buyerPools: CarPool[];
@@ -218,6 +244,8 @@ interface PersistedState {
   auditLogs: AuditLogEntry[];
   bulkInquiries: BulkInquiryRecord[];
   referralInvites: ReferralInviteRecord[];
+  negotiationMessages: NegotiationMessage[];
+  loanPreApprovals: LoanPreApprovalRecord[];
 }
 
 export interface UserProfileInfo {
@@ -290,6 +318,12 @@ function loadInitialState(): PersistedState {
           referralInvites: Array.isArray(parsed.referralInvites)
             ? parsed.referralInvites
             : INITIAL_REFERRAL_INVITES,
+          negotiationMessages: Array.isArray(parsed.negotiationMessages)
+            ? parsed.negotiationMessages
+            : INITIAL_NEGOTIATION_MESSAGES,
+          loanPreApprovals: Array.isArray(parsed.loanPreApprovals)
+            ? parsed.loanPreApprovals
+            : [],
         };
       }
     }
@@ -312,6 +346,8 @@ function loadInitialState(): PersistedState {
     auditLogs: INITIAL_AUDIT_LOGS,
     bulkInquiries: INITIAL_BULK_INQUIRIES,
     referralInvites: INITIAL_REFERRAL_INVITES,
+    negotiationMessages: INITIAL_NEGOTIATION_MESSAGES,
+    loanPreApprovals: [],
   };
 }
 
@@ -377,6 +413,8 @@ interface AutoPoolContextValue {
   auditLogs: AuditLogEntry[];
   bulkInquiries: BulkInquiryRecord[];
   referralInvites: ReferralInviteRecord[];
+  negotiationMessages: NegotiationMessage[];
+  loanPreApprovals: LoanPreApprovalRecord[];
   totalLivePoolsCount: number;
   totalDepositBuyers: number;
   totalDepositsHeld: number;
@@ -428,6 +466,16 @@ interface AutoPoolContextValue {
     message: string;
   }) => void;
   bulkImportCatalog: (rows: ParsedCatalogCsvRow[]) => number;
+  sendNegotiationMessage: (payload: {
+    poolId: string;
+    senderName: string;
+    senderRole: 'admin' | 'dealer' | 'buyer';
+    message: string;
+    counterOfferPrice?: number;
+    counterPerks?: string[];
+  }) => void;
+  respondToCounterOffer: (messageId: string, status: 'Accepted' | 'Declined') => void;
+  submitLoanPreApproval: (record: Omit<LoanPreApprovalRecord, 'id' | 'createdAt'>) => void;
   // Notifications
   markNotificationRead: (notifId: string) => void;
   markAllNotificationsRead: () => void;
@@ -2168,6 +2216,114 @@ export const AutoPoolProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [authUser, logAudit, pushNotification]
   );
 
+  const sendNegotiationMessage = useCallback(
+    (payload: {
+      poolId: string;
+      senderName: string;
+      senderRole: 'admin' | 'dealer' | 'buyer';
+      message: string;
+      counterOfferPrice?: number;
+      counterPerks?: string[];
+    }) => {
+      const msg: NegotiationMessage = {
+        id: `msg-${Date.now()}-${Math.floor(Math.random() * 999)}`,
+        poolId: payload.poolId,
+        senderName: payload.senderName,
+        senderRole: payload.senderRole,
+        message: payload.message,
+        counterOfferPrice: payload.counterOfferPrice,
+        counterPerks: payload.counterPerks,
+        offerStatus: payload.counterOfferPrice ? 'Pending' : undefined,
+        createdAt: 'Just now',
+      };
+      setState((prev) => ({
+        ...prev,
+        negotiationMessages: [...(prev.negotiationMessages || []), msg],
+      }));
+      pushNotification({
+        title: payload.counterOfferPrice
+          ? `Counter-Offer · ${payload.senderName}`
+          : `New Negotiation Message`,
+        message: payload.counterOfferPrice
+          ? `${payload.senderName} proposed ₹${payload.counterOfferPrice.toLocaleString('en-IN')} on-road.`
+          : payload.message.slice(0, 120),
+        category: 'bid',
+        audience: 'all',
+        actorRole: payload.senderRole,
+        poolId: payload.poolId,
+      });
+      logAudit({
+        actorName: payload.senderName,
+        actorRole: payload.senderRole,
+        category: 'Quotes & Bids',
+        action: payload.counterOfferPrice ? 'Counter-Offer Posted' : 'Negotiation Message',
+        targetRef: payload.poolId,
+        details: payload.counterOfferPrice
+          ? `Counter-offer ₹${payload.counterOfferPrice.toLocaleString('en-IN')}: ${payload.message.slice(0, 90)}`
+          : payload.message.slice(0, 120),
+      });
+    },
+    [pushNotification, logAudit]
+  );
+
+  const respondToCounterOffer = useCallback(
+    (messageId: string, status: 'Accepted' | 'Declined') => {
+      const target = (state.negotiationMessages || []).find((m) => m.id === messageId);
+      setState((prev) => ({
+        ...prev,
+        negotiationMessages: (prev.negotiationMessages || []).map((m) =>
+          m.id === messageId ? { ...m, offerStatus: status } : m
+        ),
+        pools:
+          status === 'Accepted' && target?.counterOfferPrice
+            ? prev.pools.map((p) =>
+                p.id === target.poolId
+                  ? {
+                      ...p,
+                      finalNegotiatedPrice: target.counterOfferPrice!,
+                      lastUpdated: 'Counter-offer accepted',
+                    }
+                  : p
+              )
+            : prev.pools,
+      }));
+      if (target) {
+        logAudit({
+          actorName: authUser?.displayName || 'Operations Desk',
+          actorRole: authUser?.role || 'admin',
+          category: 'Quotes & Bids',
+          action: `Counter-Offer ${status}`,
+          targetRef: target.poolId,
+          details: `${status} offer of ₹${(target.counterOfferPrice || 0).toLocaleString('en-IN')} from ${target.senderName}.`,
+        });
+      }
+    },
+    [state.negotiationMessages, authUser, logAudit]
+  );
+
+  const submitLoanPreApproval = useCallback(
+    (record: Omit<LoanPreApprovalRecord, 'id' | 'createdAt'>) => {
+      const full: LoanPreApprovalRecord = {
+        ...record,
+        id: `ln-${Date.now()}`,
+        createdAt: 'Just now',
+      };
+      setState((prev) => ({
+        ...prev,
+        loanPreApprovals: [full, ...(prev.loanPreApprovals || [])],
+      }));
+      logAudit({
+        actorName: record.applicantName,
+        actorRole: 'buyer',
+        category: 'Bookings & Refunds',
+        action: `Loan ${record.status}`,
+        targetRef: record.sanctionRef,
+        details: `${record.bankName} · ₹${record.loanAmount.toLocaleString('en-IN')} @ ${record.ratePct}% for ${record.tenureMonths}m.`,
+      });
+    },
+    [logAudit]
+  );
+
   const resetDemoData = useCallback(() => {
     localStorage.removeItem(STORAGE_KEY);
     setState({
@@ -2185,6 +2341,8 @@ export const AutoPoolProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       auditLogs: INITIAL_AUDIT_LOGS,
       bulkInquiries: INITIAL_BULK_INQUIRIES,
       referralInvites: INITIAL_REFERRAL_INVITES,
+      negotiationMessages: INITIAL_NEGOTIATION_MESSAGES,
+      loanPreApprovals: [],
     });
   }, []);
 
@@ -2203,6 +2361,8 @@ export const AutoPoolProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     auditLogs: state.auditLogs || INITIAL_AUDIT_LOGS,
     bulkInquiries: state.bulkInquiries || INITIAL_BULK_INQUIRIES,
     referralInvites: state.referralInvites || INITIAL_REFERRAL_INVITES,
+    negotiationMessages: state.negotiationMessages || INITIAL_NEGOTIATION_MESSAGES,
+    loanPreApprovals: state.loanPreApprovals || [],
     totalLivePoolsCount,
     totalDepositBuyers,
     totalDepositsHeld,
@@ -2222,6 +2382,9 @@ export const AutoPoolProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     updateBulkInquiryStatus,
     dispatchBroadcast,
     bulkImportCatalog,
+    sendNegotiationMessage,
+    respondToCounterOffer,
+    submitLoanPreApproval,
     markNotificationRead,
     markAllNotificationsRead,
     publishFinalQuote,

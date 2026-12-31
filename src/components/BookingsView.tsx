@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   FileText,
   FolderLock,
+  MessageSquare,
   Printer,
   RotateCcw,
   ShieldCheck,
@@ -34,6 +35,7 @@ interface BookingsViewProps {
   onInspectPool: (poolId: string) => void;
   onOpenFulfillment: (booking: PoolBooking) => void;
   onOpenKycVault: (booking: PoolBooking) => void;
+  onOpenNegotiationChat?: (poolId: string) => void;
 }
 
 const STAGE_LABELS: Record<BookingStage, string> = {
@@ -54,6 +56,7 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
   onInspectPool,
   onOpenFulfillment,
   onOpenKycVault,
+  onOpenNegotiationChat,
 }) => {
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
   const [expandedProformaId, setExpandedProformaId] = useState<string | null>(null);
@@ -433,6 +436,17 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
                     >
                       Open Configurator
                     </button>
+
+                    {onOpenNegotiationChat && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenNegotiationChat(booking.poolId)}
+                        className="px-3.5 py-2 text-xs font-bold text-[#065F46] bg-[#ECFDF5] border border-[#A7F3D0] rounded-lg hover:bg-[#D1FAE5] inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5 text-[#059669]" />
+                        Dealer Chat
+                      </button>
+                    )}
 
                     {booking.quoteDecision !== 'Refund Requested' &&
                       booking.quoteDecision !== 'Refunded' &&

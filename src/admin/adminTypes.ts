@@ -4,6 +4,7 @@ export type AdminNavId =
   | 'pools'
   | 'refunds'
   | 'dealers'
+  | 'finance'
   | 'audit';
 
 export type AdminCity =
@@ -163,3 +164,32 @@ export interface ReferralInviteRecord {
   rewardAmount: number;
   createdAt: string;
 }
+
+export interface NegotiationMessage {
+  id: string;
+  poolId: string;
+  senderName: string;
+  senderRole: 'admin' | 'dealer' | 'buyer';
+  message: string;
+  counterOfferPrice?: number;
+  counterPerks?: string[];
+  offerStatus?: 'Pending' | 'Accepted' | 'Declined';
+  createdAt: string;
+}
+
+export interface LoanPreApprovalRecord {
+  id: string;
+  bankName: string;
+  ratePct: number;
+  loanAmount: number;
+  tenureMonths: number;
+  estimatedEmi: number;
+  applicantName: string;
+  monthlyIncome: number;
+  cibilBand: string;
+  vehicleLabel: string;
+  sanctionRef: string;
+  status: 'Pre-Approved' | 'Review Required';
+  createdAt: string;
+}
+

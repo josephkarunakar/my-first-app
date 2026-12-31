@@ -40,6 +40,8 @@ import { AuditLogSection } from './components/AuditLogSection';
 import { WhatsAppComposerModal } from './components/WhatsAppComposerModal';
 import { CsvImportModal } from './components/CsvImportModal';
 import { DealerQuoteSummaryModal } from '../components/DealerQuoteSummaryModal';
+import { FinanceGstSection } from './components/FinanceGstSection';
+import { NegotiationChatModal } from '../components/NegotiationChatModal';
 
 interface AdminDashboardProps {
   onSwitchPortal: (mode: PortalMode) => void;
@@ -65,6 +67,10 @@ const NAV_TITLES: Record<AdminNavId, { title: string; subtitle: string }> = {
   dealers: {
     title: 'Dealer Network',
     subtitle: 'Verify authorized OEM fleet desks and inspect active dealer bids',
+  },
+  finance: {
+    title: 'Escrow Reconciliation & GST Ledger',
+    subtitle: 'Audit escrow balances, dealer payouts, UPI refunds, and printable GST tax invoices',
   },
   audit: {
     title: 'Immutable Audit Log & Comms',
@@ -105,6 +111,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     updateBulkInquiryStatus,
     dispatchBroadcast,
     bulkImportCatalog,
+    negotiationMessages,
+    sendNegotiationMessage,
+    respondToCounterOffer,
     resetDemoData,
   } = useAutoPool();
 
@@ -126,6 +135,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [csvImportOpen, setCsvImportOpen] = useState(false);
   const [waComposerOpen, setWaComposerOpen] = useState(false);
   const [quoteSummaryOpen, setQuoteSummaryOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const handleOpenBuyerFulfillment = (buyer: PoolBuyerSlot) => {
@@ -439,6 +449,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 onPrintVoucher={(data) => setVoucherData(data)}
                 onOpenFulfillment={handleOpenBuyerFulfillment}
                 onPrintQuoteSummary={() => setQuoteSummaryOpen(true)}
+                onOpenNegotiationChat={() => setChatOpen(true)}
               />
             ) : (
               <ActivePoolsSection
@@ -473,6 +484,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 setToastMessage('Dealer partner verified and enabled for pool bidding.');
               }}
             />
+          )}
+
+          {activeNav === 'finance' && (
+            <FinanceGstSection pools={pools} refundRecords={refundRecords} />
           )}
 
           {activeNav === 'audit' && (
@@ -576,6 +591,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         bids={dealerBids}
         dealers={dealers}
       />
+
+      {activeNegotiationPool && (
+        <NegotiationChatModal
+          isOpen={chatOpen}
+          onClose={() => setChatOpen(false)}
+          poolId={activeNegotiationPool.id}
+          poolTitle={`${activeNegotiationPool.vehicleModel} (${activeNegotiationPool.city})`}
+          standardOnRoadPrice={activeNegotiationPool.standardOnRoadPrice}
+          currentQuotePrice={activeNegotiationPool.finalNegotiatedPrice}
+          actorRole="admin"
+          actorName="Operations Admin"
+          messages={negotiationMessages}
+          onSendMessage={sendNegotiationMessage}
+          onRespondOffer={respondToCounterOffer}
+        />
+      )}
 
       {/* Session / Portal Switcher Modal */}
       {sessionMenuOpen && (

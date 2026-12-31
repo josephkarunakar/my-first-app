@@ -8,6 +8,7 @@ import {
   Layers,
   LayoutDashboard,
   LogOut,
+  ReceiptIndianRupee,
   RotateCcw,
   ShieldCheck,
   Store,
@@ -53,6 +54,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       count: pendingRefundCount,
     },
     { id: 'dealers', label: 'Dealer Network', icon: Building2 },
+    { id: 'finance', label: 'Escrow & GST Ledger', icon: ReceiptIndianRupee },
     { id: 'audit', label: 'Audit Log & Comms', icon: History },
   ];
 

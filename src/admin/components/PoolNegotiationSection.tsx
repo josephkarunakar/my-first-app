@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Download,
   Gavel,
+  MessageSquare,
   PhoneCall,
   Printer,
   RotateCcw,
@@ -49,6 +50,7 @@ interface PoolNegotiationSectionProps {
   onPrintVoucher: (data: PrintableReceiptData) => void;
   onOpenFulfillment: (buyer: PoolBuyerSlot) => void;
   onPrintQuoteSummary?: () => void;
+  onOpenNegotiationChat?: () => void;
 }
 
 type DecisionTab = 'All' | 'Confirmed Deal' | 'Awaiting Response' | 'Refund Requested';
@@ -70,6 +72,7 @@ export const PoolNegotiationSection: React.FC<PoolNegotiationSectionProps> = ({
   onPrintVoucher,
   onOpenFulfillment,
   onPrintQuoteSummary,
+  onOpenNegotiationChat,
 }) => {
   const [negotiatedPrice, setNegotiatedPrice] = useState<number>(
     pool.finalNegotiatedPrice ?? Math.max(50000, pool.standardOnRoadPrice - 115000)
@@ -465,16 +468,28 @@ export const PoolNegotiationSection: React.FC<PoolNegotiationSectionProps> = ({
               Auto-ranked by composite score (price, SLA speed, VIN units, verification).
             </p>
           </div>
-          {onPrintQuoteSummary && (
-            <button
-              type="button"
-              onClick={onPrintQuoteSummary}
-              className="h-9 px-3.5 bg-[#0B192C] hover:bg-[#162B47] text-white text-xs font-bold rounded-lg inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap self-start sm:self-auto"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              Print Quote Summary PDF
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            {onOpenNegotiationChat && (
+              <button
+                type="button"
+                onClick={onOpenNegotiationChat}
+                className="h-9 px-3.5 bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold rounded-lg inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+                Negotiation Chat
+              </button>
+            )}
+            {onPrintQuoteSummary && (
+              <button
+                type="button"
+                onClick={onPrintQuoteSummary}
+                className="h-9 px-3.5 bg-[#0B192C] hover:bg-[#162B47] text-white text-xs font-bold rounded-lg inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                Print Quote Summary PDF
+              </button>
+            )}
+          </div>
         </div>
 
         {rankedDealerBids.length === 0 ? (
