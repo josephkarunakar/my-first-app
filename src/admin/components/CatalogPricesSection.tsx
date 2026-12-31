@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Pencil } from 'lucide-react';
+import { Check, Pencil, Upload } from 'lucide-react';
 import { AdminCity, VehicleCatalogItem } from '../adminTypes';
 import { ADMIN_CITIES, formatAdminINR, formatAdminLakhs } from '../adminData';
 
@@ -15,6 +15,7 @@ interface CatalogPricesSectionProps {
   ) => void;
   onTogglePoolActive: (itemId: string) => void;
   onOpenVehicleEditor: (item: VehicleCatalogItem | null) => void;
+  onOpenCsvImport?: () => void;
 }
 
 export const CatalogPricesSection: React.FC<CatalogPricesSectionProps> = ({
@@ -23,6 +24,7 @@ export const CatalogPricesSection: React.FC<CatalogPricesSectionProps> = ({
   onUpdateCityPrice,
   onTogglePoolActive,
   onOpenVehicleEditor,
+  onOpenCsvImport,
 }) => {
   const [selectedCity, setSelectedCity] = useState<AdminCity>('Hyderabad');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -84,6 +86,16 @@ export const CatalogPricesSection: React.FC<CatalogPricesSectionProps> = ({
               {city}
             </button>
           ))}
+          {onOpenCsvImport && (
+            <button
+              type="button"
+              onClick={onOpenCsvImport}
+              className="ml-1 px-3 py-1.5 text-xs font-bold rounded-lg bg-[#059669] hover:bg-[#047857] text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              Import CSV
+            </button>
+          )}
         </div>
       </div>
 

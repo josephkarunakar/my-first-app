@@ -3,7 +3,8 @@ export type AdminNavId =
   | 'catalog'
   | 'pools'
   | 'refunds'
-  | 'dealers';
+  | 'dealers'
+  | 'audit';
 
 export type AdminCity =
   | 'Hyderabad'
@@ -31,6 +32,7 @@ export interface NegotiationPool {
   standardOnRoadPrice: number;
   finalNegotiatedPrice: number | null;
   assignedDealer: string | null;
+  quoteValidUntil?: string | null;
   status: PoolNegotiationStatus;
   lastUpdated: string;
 }
@@ -99,3 +101,65 @@ export interface PoolBuyerSlot {
   voucherSent?: boolean;
 }
 
+export type DealerBidStatus = 'Submitted' | 'Accepted' | 'Declined';
+
+export interface DealerBid {
+  id: string;
+  poolId: string;
+  dealerId: string;
+  dealerName: string;
+  city: AdminCity;
+  offeredOnRoadPrice: number;
+  deliverySlaDays: number;
+  guaranteedVinUnits: number;
+  perks: string[];
+  notes: string;
+  submittedAt: string;
+  status: DealerBidStatus;
+}
+
+export type AuditLogCategory =
+  | 'Quotes & Bids'
+  | 'Bookings & Refunds'
+  | 'VIN / PDI / KYC'
+  | 'Comms & Bulk'
+  | 'CSV Import'
+  | 'Catalog';
+
+export interface AuditLogEntry {
+  id: string;
+  timestampIso: string;
+  timestampLabel: string;
+  actorName: string;
+  actorRole: 'admin' | 'dealer' | 'buyer' | 'system';
+  category: AuditLogCategory;
+  action: string;
+  targetRef: string;
+  details: string;
+}
+
+export interface BulkInquiryRecord {
+  id: string;
+  orgName: string;
+  orgType: 'Corporate Fleet' | 'Gated Community / RWA' | 'Startup Group';
+  vehicleModel: string;
+  unitsNeeded: number;
+  city: AdminCity;
+  contactName: string;
+  contactPhone: string;
+  contactEmail: string;
+  notes: string;
+  status: 'New' | 'Contacted' | 'Pool Created';
+  createdAt: string;
+}
+
+export interface ReferralInviteRecord {
+  id: string;
+  friendName: string;
+  friendPhone: string;
+  vehicleInterest: string;
+  city: AdminCity;
+  status: 'Invited' | 'Joined Pool' | 'Delivered';
+  rewardAmount: number;
+  createdAt: string;
+}

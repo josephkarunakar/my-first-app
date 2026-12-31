@@ -1,0 +1,162 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Authenticated user account, RBAC role, and saved pool wishlist.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["buyer", "dealer", "admin"] },
+        "dealerId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "wishlistPoolIds": { "type": "array", "description": "Up to 30 saved pool IDs" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "PoolCohort": {
+      "title": "Pool Cohort",
+      "description": "City-wise vehicle buyer cohort synced across Admin, Dealer, and Buyer portals.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vehicleModel": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "variant": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "brand": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "category": { "type": "string", "enum": ["SUV", "Compact SUV", "Two-Wheeler", "EV", "Sedan"] },
+        "city": { "type": "string", "enum": ["Hyderabad", "Bengaluru", "Pune", "Mumbai", "Delhi NCR", "Chennai"] },
+        "bookedBuyers": { "type": "number" },
+        "targetBuyers": { "type": "number" },
+        "standardOnRoadPrice": { "type": "number" },
+        "finalNegotiatedPrice": { "type": "number" },
+        "assignedDealer": { "type": "string", "maxLength": 120 },
+        "quoteValidUntil": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["Forming", "Ready for Negotiation", "Quote Updated", "Deal Locked"] },
+        "lastUpdated": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "vehicleModel", "variant", "brand", "category", "city", "bookedBuyers", "targetBuyers", "standardOnRoadPrice", "status"]
+    },
+    "DealerBid": {
+      "title": "Dealer Bid",
+      "description": "Competitive institutional fleet bid submitted by an OEM dealership desk.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "poolId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dealerId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dealerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "city": { "type": "string", "enum": ["Hyderabad", "Bengaluru", "Pune", "Mumbai", "Delhi NCR", "Chennai"] },
+        "offeredOnRoadPrice": { "type": "number" },
+        "deliverySlaDays": { "type": "number" },
+        "guaranteedVinUnits": { "type": "number" },
+        "perks": { "type": "array", "description": "Up to 10 perk tags" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "submittedAt": { "type": "string", "maxLength": 64 },
+        "submittedByUid": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["Submitted", "Accepted", "Declined"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "poolId", "dealerId", "dealerName", "city", "offeredOnRoadPrice", "deliverySlaDays", "guaranteedVinUnits", "status"]
+    },
+    "PoolBooking": {
+      "title": "Pool Booking",
+      "description": "Private buyer ₹5,000 escrow booking with VIN, PDI checklist, KYC status, and delivery schedule.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tokenReference": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "poolId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "brand": { "type": "string", "maxLength": 64 },
+        "model": { "type": "string", "maxLength": 120 },
+        "variantName": { "type": "string", "maxLength": 120 },
+        "colorName": { "type": "string", "maxLength": 64 },
+        "wheelSize": { "type": "string", "maxLength": 64 },
+        "city": { "type": "string", "enum": ["Hyderabad", "Bengaluru", "Pune", "Mumbai", "Delhi NCR", "Chennai"] },
+        "dealerName": { "type": "string", "maxLength": 120 },
+        "exShowroom": { "type": "number" },
+        "poolSavings": { "type": "number" },
+        "onRoadPoolPrice": { "type": "number" },
+        "escrowPaid": { "type": "number" },
+        "stage": { "type": "number" },
+        "buyerName": { "type": "string", "maxLength": 120 },
+        "buyerPhone": { "type": "string", "maxLength": 32 },
+        "paymentMethod": { "type": "string", "maxLength": 64 },
+        "razorpayPaymentId": { "type": "string", "maxLength": 64 },
+        "quoteDecision": { "type": "string", "enum": ["Pending Quote", "Awaiting Response", "Confirmed Deal", "Refund Requested", "Refunded"] },
+        "voucherSent": { "type": "boolean" },
+        "vinNumber": { "type": "string", "maxLength": 32 },
+        "kycStatus": { "type": "string", "enum": ["Pending", "Submitted", "Verified"] },
+        "pdiStatus": { "type": "string", "enum": ["Pending", "In Progress", "Passed"] },
+        "deliveryDate": { "type": "string", "maxLength": 32 },
+        "deliverySlot": { "type": "string", "maxLength": 48 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "tokenReference", "poolId", "brand", "model", "city", "escrowPaid", "stage"]
+    },
+    "NotificationEvent": {
+      "title": "Notification Event",
+      "description": "Cross-portal real-time notification and audit activity entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "category": { "type": "string", "enum": ["pool", "bid", "quote", "booking", "refund", "fulfillment"] },
+        "audience": { "type": "string", "enum": ["all", "admin", "dealer", "buyer"] },
+        "actorRole": { "type": "string", "enum": ["admin", "dealer", "buyer", "system"] },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "poolId": { "type": "string", "maxLength": 128 },
+        "bookingId": { "type": "string", "maxLength": 128 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "message", "category", "audience", "actorRole", "isRead", "createdAt"]
+    },
+    "SyncMeta": {
+      "title": "Sync Metadata",
+      "description": "Tracks one-time Firestore seed initialization status.",
+      "type": "object",
+      "properties": {
+        "seeded": { "type": "boolean" },
+        "seededBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seeded", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile, RBAC role, and wishlist IDs."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Trusted admin allowlist documents."
+    },
+    "/pools/{poolId}": {
+      "schema": { "$ref": "#/entities/PoolCohort" },
+      "description": "Shared live city buyer pools."
+    },
+    "/dealerBids/{bidId}": {
+      "schema": { "$ref": "#/entities/DealerBid" },
+      "description": "Institutional fleet bids from partner dealership desks."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/PoolBooking" },
+      "description": "Private buyer bookings containing contact PII, VIN, PDI, KYC, and delivery schedule."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/NotificationEvent" },
+      "description": "Real-time activity timeline and notification feed across all portals."
+    },
+    "/meta/{docId}": {
+      "schema": { "$ref": "#/entities/SyncMeta" },
+      "description": "One-time cloud seeding sentinel document."
+    }
+  }
+}

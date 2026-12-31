@@ -9,7 +9,7 @@ interface GroupProcessRailProps {
 
 const STEPS: { stage: BookingStage; title: string; subtitle: string }[] = [
   { stage: 1, title: 'Pool Formation', subtitle: 'Buyers align on model & city' },
-  { stage: 2, title: 'Token Commitment', subtitle: '₹10,000 refundable escrow' },
+  { stage: 2, title: 'Token Commitment', subtitle: '₹5,000 refundable escrow' },
   { stage: 3, title: 'Dealer Bidding', subtitle: 'OEM dealers bid fleet slabs' },
   { stage: 4, title: 'Delivery', subtitle: 'Priority VIN & RTO invoice' },
 ];

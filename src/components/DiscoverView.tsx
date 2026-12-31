@@ -1,11 +1,16 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
-  Clock,
+  BellRing,
+  Building2,
+  Gift,
+  Heart,
   MapPin,
+  Scale,
   Search,
   ShieldCheck,
   SlidersHorizontal,
+  X,
 } from 'lucide-react';
 import {
   BodyCategory,
@@ -17,6 +22,8 @@ import { CITIES, formatINR, formatLakhs } from '../data/poolsData';
 import { BrandEmblem, VehicleImage } from './BrandEmblem';
 import { PoolProgressBar } from './PoolProgressBar';
 import { GroupProcessRail } from './GroupProcessRail';
+import { CountdownBadge } from './CountdownBadge';
+import { useLanguage } from '../i18n/LanguageContext';
 
 interface DiscoverViewProps {
   pools: CarPool[];
@@ -26,6 +33,15 @@ interface DiscoverViewProps {
   onSelectBrandFilter: (brand: string | null) => void;
   onInspectPool: (poolId: string) => void;
   onOpenDealerships: () => void;
+  compareIds: string[];
+  onToggleCompare: (poolId: string) => void;
+  onOpenCompare: () => void;
+  wishlistIds: string[];
+  onToggleWishlist: (poolId: string) => void;
+  waitlistCounts: Record<string, number>;
+  onOpenWaitlist: (pool: CarPool) => void;
+  onOpenReferrals?: () => void;
+  onOpenBulkInquiry?: () => void;
 }
 
 const BODY_CATEGORIES: BodyCategory[] = ['All', 'SUV', 'Compact SUV', 'EV', 'Sedan', 'MPV'];
@@ -40,11 +56,22 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   onSelectBrandFilter,
   onInspectPool,
   onOpenDealerships,
+  compareIds,
+  onToggleCompare,
+  onOpenCompare,
+  wishlistIds,
+  onToggleWishlist,
+  waitlistCounts,
+  onOpenWaitlist,
+  onOpenReferrals,
+  onOpenBulkInquiry,
 }) => {
+  const { t } = useLanguage();
   const [bodyFilter, setBodyFilter] = useState<BodyCategory>('All');
   const [fuelFilter, setFuelFilter] = useState<FuelCategory>('All');
   const [maxBudgetLakhs, setMaxBudgetLakhs] = useState<number>(35);
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [savedOnly, setSavedOnly] = useState<boolean>(false);
 
   const featuredPool = useMemo(
     () => pools.find((p) => p.featured) || pools[0],
@@ -53,6 +80,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
 
   const filteredPools = useMemo(() => {
     return pools.filter((pool) => {
+      if (savedOnly && !wishlistIds.includes(pool.id)) return false;
       if (selectedBrandFilter && pool.brand !== selectedBrandFilter) return false;
       if (bodyFilter !== 'All' && pool.category !== bodyFilter) return false;
 
@@ -72,7 +100,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
 
       return true;
     });
-  }, [pools, selectedBrandFilter, bodyFilter, fuelFilter, maxBudgetLakhs, searchQuery]);
+  }, [pools, savedOnly, wishlistIds, selectedBrandFilter, bodyFilter, fuelFilter, maxBudgetLakhs, searchQuery]);
 
   const featuredVariant = featuredPool.variants[0];
   const featuredEffective = featuredVariant.exShowroom - featuredVariant.poolDiscount;
@@ -87,56 +115,82 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-[#44474C] mb-5">
               <span className="inline-flex items-center gap-1.5 text-[#059669] font-semibold">
                 <ShieldCheck className="w-4 h-4" />
-                SEBI-Compliant Escrow Protection
+                {t('heroBadgeEscrow')}
               </span>
               <span aria-hidden="true">·</span>
-              <span>42 Authorized OEM Dealers</span>
+              <span>{t('heroBadgeDealers')}</span>
               <span aria-hidden="true">·</span>
-              <span>₹10,000 Refundable Token</span>
+              <span>{t('heroBadgeToken')}</span>
             </div>
 
             <h1 className="text-[30px] md:text-[40px] leading-[1.18] font-extrabold tracking-[-0.02em] text-[#0B192C] max-w-2xl">
-              Unlock Fleet-Level Pricing on Your Next Car
+              {t('heroTitle')}
             </h1>
             <p className="mt-4 text-base text-[#44474C] leading-relaxed max-w-xl">
-              Pool your purchase with verified buyers in your city to unlock institutional
-              ex-showroom rebates, fleet insurance rates, and priority VIN allocation.
+              {t('heroSubtitle')}
             </p>
           </div>
 
-          <div className="mt-8 pt-6 border-t border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-white border border-[#E2E8F0] flex items-center justify-center text-[#0B192C] shrink-0">
-                <MapPin className="w-5 h-5" />
+          <div className="mt-8 pt-6 border-t border-[#E2E8F0] space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-lg bg-white border border-[#E2E8F0] flex items-center justify-center text-[#0B192C] shrink-0">
+                  <MapPin className="w-5 h-5" />
+                </div>
+                <div>
+                  <label htmlFor="city-select" className="block text-[11px] font-semibold text-[#64748B]">
+                    {t('cityLabel')}
+                  </label>
+                  <select
+                    id="city-select"
+                    value={selectedCity}
+                    onChange={(e) => onSelectCity(e.target.value as CityCode)}
+                    className="text-sm font-bold text-[#0B192C] bg-transparent focus:outline-none cursor-pointer pr-2"
+                  >
+                    {CITIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
-              <div>
-                <label htmlFor="city-select" className="block text-[11px] font-semibold text-[#64748B]">
-                  Registration & Delivery City
-                </label>
-                <select
-                  id="city-select"
-                  value={selectedCity}
-                  onChange={(e) => onSelectCity(e.target.value as CityCode)}
-                  className="text-sm font-bold text-[#0B192C] bg-transparent focus:outline-none cursor-pointer pr-2"
+
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={onOpenDealerships}
+                  className="px-4 py-2.5 text-sm font-semibold text-[#0B192C] bg-white border border-[#0B192C] rounded-lg hover:bg-[#F1F5F9] transition-colors whitespace-nowrap cursor-pointer"
                 >
-                  {CITIES.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
+                  {t('viewCityDealers', { city: selectedCity })}
+                </button>
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={onOpenDealerships}
-                className="px-4 py-2.5 text-sm font-semibold text-[#0B192C] bg-white border border-[#0B192C] rounded-lg hover:bg-[#F1F5F9] transition-colors whitespace-nowrap cursor-pointer"
-              >
-                View {selectedCity} Dealers
-              </button>
-            </div>
+            {(onOpenReferrals || onOpenBulkInquiry) && (
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {onOpenReferrals && (
+                  <button
+                    type="button"
+                    onClick={onOpenReferrals}
+                    className="h-9 px-3.5 rounded-lg bg-[#ECFDF5] border border-[#A7F3D0] hover:bg-[#D1FAE5] text-[#065F46] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <Gift className="w-3.5 h-3.5 text-[#059669]" />
+                    {t('referAndEarn')} (₹10,000)
+                  </button>
+                )}
+                {onOpenBulkInquiry && (
+                  <button
+                    type="button"
+                    onClick={onOpenBulkInquiry}
+                    className="h-9 px-3.5 rounded-lg bg-white border border-[#E2E8F0] hover:border-[#0B192C] text-[#0B192C] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <Building2 className="w-3.5 h-3.5 text-amber-600" />
+                    {t('bulkInquiry')}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
@@ -180,9 +234,16 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             />
 
             <div className="flex items-center justify-between gap-3 pt-1">
-              <div className="text-xs text-white/90 tabular-nums">
-                Save <span className="font-bold text-white">{formatINR(featuredVariant.poolDiscount)}</span> ·{' '}
-                {featuredPool.hoursRemaining}h remaining
+              <div className="text-xs text-white/90 tabular-nums flex flex-wrap items-center gap-2">
+                <span>
+                  Save <span className="font-bold text-white">{formatINR(featuredVariant.poolDiscount)}</span>
+                </span>
+                <span aria-hidden="true">·</span>
+                <CountdownBadge
+                  poolId={featuredPool.id}
+                  hoursRemaining={featuredPool.hoursRemaining}
+                  variant="light"
+                />
               </div>
               <button
                 type="button"
@@ -248,6 +309,18 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             }`}
           >
             All Makes ({pools.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSavedOnly((prev) => !prev)}
+            className={`h-11 px-3.5 rounded-xl border inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              savedOnly
+                ? 'bg-[#FEF2F2] text-[#BA1A1A] border-[#FECACA]'
+                : 'bg-white text-[#0F172A] border-[#E2E8F0] hover:border-[#0B192C]/40'
+            }`}
+          >
+            <Heart className={`w-3.5 h-3.5 ${savedOnly ? 'fill-[#BA1A1A]' : ''}`} />
+            Saved ({wishlistIds.length})
           </button>
           {BRANDS.map((brand) => {
             const active = selectedBrandFilter === brand;
@@ -349,6 +422,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                 setFuelFilter('All');
                 setMaxBudgetLakhs(35);
                 setSearchQuery('');
+                setSavedOnly(false);
                 onSelectBrandFilter(null);
               }}
               className="mt-4 px-5 py-2.5 text-xs font-semibold text-white bg-[#0B192C] rounded-lg hover:bg-[#162B47] cursor-pointer"
@@ -397,50 +471,89 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                       />
                     </button>
 
-                    {/* Mid: Tabular Ex-Showroom vs Pool Price */}
+                    {/* Mid: Tabular Ex-Showroom vs Pool Price / Live Published Quote */}
                     <div className="mt-5 pt-4 border-t border-[#E2E8F0] grid grid-cols-2 gap-3 tabular-nums">
                       <div>
                         <div className="text-[11px] font-medium text-[#64748B]">
-                          Solo Ex-Showroom
+                          {pool.publishedDealerQuote ? 'Market On-Road' : 'Solo Ex-Showroom'}
                         </div>
                         <div className="text-sm font-semibold text-[#64748B] line-through mt-0.5">
-                          {formatINR(primaryVariant.exShowroom)}
+                          {formatINR(
+                            pool.publishedDealerQuote && pool.standardOnRoadRef
+                              ? pool.standardOnRoadRef
+                              : primaryVariant.exShowroom
+                          )}
                         </div>
                       </div>
                       <div className="text-right">
                         <div className="text-[11px] font-medium text-[#64748B]">
-                          Effective Pool Price
+                          {pool.publishedDealerQuote ? 'Published Dealer Quote' : 'Effective Pool Price'}
                         </div>
-                        <div className="text-lg font-extrabold text-[#0B192C] mt-0.5">
-                          {formatINR(effectivePrice)}
+                        <div
+                          className={`text-lg font-extrabold mt-0.5 ${
+                            pool.publishedDealerQuote ? 'text-[#059669]' : 'text-[#0B192C]'
+                          }`}
+                        >
+                          {formatINR(pool.publishedDealerQuote ?? effectivePrice)}
                         </div>
                       </div>
                     </div>
+                    {pool.publishedDealerQuote && pool.assignedDealerName && (
+                      <div className="mt-2 px-2.5 py-1.5 rounded-lg bg-[#ECFDF5] border border-[#A7F3D0] text-[11px] font-semibold text-[#065F46] flex items-center justify-between gap-2">
+                        <span className="truncate">Live quote: {pool.assignedDealerName}</span>
+                        <span className="font-bold text-[#059669] whitespace-nowrap shrink-0">
+                          Quote Live
+                        </span>
+                      </div>
+                    )}
 
-                    {/* Verified Savings & Urgency Row */}
+                    {/* Verified Savings & Live Countdown Row */}
                     <div className="mt-3 flex items-center justify-between gap-2 text-xs tabular-nums">
                       <span className="inline-flex items-center gap-1 font-bold text-[#059669]">
                         <ShieldCheck className="w-3.5 h-3.5" />
                         {formatINR(primaryVariant.poolDiscount)} Saved
                       </span>
-                      <span
-                        className={`inline-flex items-center gap-1 font-semibold ${
-                          isUrgent ? 'text-[#B45309]' : 'text-[#64748B]'
-                        }`}
-                      >
-                        <Clock className="w-3.5 h-3.5" />
-                        {pool.hoursRemaining}h left
-                      </span>
+                      <CountdownBadge
+                        poolId={pool.id}
+                        hoursRemaining={pool.hoursRemaining}
+                        variant="compact"
+                      />
                     </div>
                   </div>
 
-                  {/* Bottom: Pool Progress & Primary CTA */}
-                  <div className="mt-5 pt-4 border-t border-[#E2E8F0] space-y-4">
+                    {/* Bottom: Pool Progress, Compare/Wishlist & Primary CTA */}
+                  <div className="mt-5 pt-4 border-t border-[#E2E8F0] space-y-3.5">
                     <PoolProgressBar
                       bookedCount={pool.bookedCount}
                       targetCount={pool.targetCount}
                       maxCapacity={pool.maxCapacity}
                     />
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onToggleCompare(pool.id)}
+                        className={`flex-1 h-9 px-2.5 rounded-lg border text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                          compareIds.includes(pool.id)
+                            ? 'bg-[#ECFDF5] border-[#059669] text-[#059669]'
+                            : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#44474C] hover:border-[#0B192C]/40'
+                        }`}
+                      >
+                        <Scale className="w-3.5 h-3.5" />
+                        {compareIds.includes(pool.id) ? 'Added to Compare' : 'Compare'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onToggleWishlist(pool.id)}
+                        aria-label={wishlistIds.includes(pool.id) ? 'Remove from saved' : 'Save vehicle'}
+                        className={`h-9 w-9 rounded-lg border inline-flex items-center justify-center cursor-pointer transition-colors shrink-0 ${
+                          wishlistIds.includes(pool.id)
+                            ? 'bg-[#FEF2F2] border-[#FECACA] text-[#BA1A1A]'
+                            : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#64748B] hover:border-[#0B192C]/40'
+                        }`}
+                      >
+                        <Heart className={`w-4 h-4 ${wishlistIds.includes(pool.id) ? 'fill-[#BA1A1A]' : ''}`} />
+                      </button>
+                    </div>
                     <button
                       type="button"
                       onClick={() => onInspectPool(pool.id)}
@@ -449,6 +562,17 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                       Inspect & Join Pool
                       <ArrowRight className="w-4 h-4" />
                     </button>
+                    {pool.bookedCount >= pool.targetCount && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenWaitlist(pool)}
+                        className="w-full h-9 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-xs font-bold rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <BellRing className="w-3.5 h-3.5 text-amber-700" />
+                        Pool Full · Join Waitlist Alert
+                        {waitlistCounts[pool.id] ? ` (${waitlistCounts[pool.id]})` : ''}
+                      </button>
+                    )}
                   </div>
                 </article>
               );
@@ -456,6 +580,49 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
           </div>
         )}
       </section>
+
+      {/* Sticky Bottom Compare Bar */}
+      {compareIds.length > 0 && (
+        <div className="fixed bottom-16 md:bottom-5 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-2xl bg-[#0B192C] text-white rounded-2xl shadow-2xl border border-white/15 px-4 py-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-[#059669] flex items-center justify-center shrink-0">
+              <Scale className="w-4 h-4 text-white" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-extrabold truncate">
+                {compareIds.length}/3 Vehicles Selected for Comparison
+              </div>
+              <div className="text-[11px] text-slate-300 truncate">
+                {compareIds
+                  .map((id) => {
+                    const p = pools.find((x) => x.id === id);
+                    return p ? `${p.brand} ${p.model}` : '';
+                  })
+                  .filter(Boolean)
+                  .join(' · ')}
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => compareIds.forEach((id) => onToggleCompare(id))}
+              aria-label="Clear compare list"
+              className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onOpenCompare}
+              disabled={compareIds.length < 2}
+              className="px-4 h-9 bg-[#059669] hover:bg-[#047857] disabled:opacity-50 text-white text-xs font-bold rounded-lg cursor-pointer whitespace-nowrap"
+            >
+              Compare Side-by-Side
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

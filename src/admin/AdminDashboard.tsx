@@ -1,25 +1,23 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, ExternalLink, Lock, X } from 'lucide-react';
+import {
+  CheckCircle2,
+  ExternalLink,
+  Gavel,
+  Lock,
+  RotateCcw,
+  X,
+} from 'lucide-react';
+import { PortalMode, PoolBooking } from '../types';
 import {
   AdminCity,
   AdminNavId,
-  BookingRefundRecord,
-  DealerPartner,
   NegotiationPool,
   PoolBuyerSlot,
   PoolNegotiationStatus,
   VehicleCatalogItem,
 } from './adminTypes';
-import {
-  ADMIN_CITIES,
-  INITIAL_BOOKINGS_REFUNDS,
-  INITIAL_CATALOG,
-  INITIAL_DEALERS,
-  INITIAL_NEGOTIATION_POOLS,
-  INITIAL_POOL_BUYERS,
-  SLOT_DEPOSIT_INR,
-  formatAdminINR,
-} from './adminData';
+import { ADMIN_CITIES, formatAdminINR } from './adminData';
+import { useAutoPool } from '../store/AutoPoolContext';
 import { AdminSidebar } from './components/AdminSidebar';
 import { AdminHeader } from './components/AdminHeader';
 import { OverviewSection } from './components/OverviewSection';
@@ -31,9 +29,20 @@ import { DealerNetworkSection } from './components/DealerNetworkSection';
 import { VehicleEditorSection } from './components/VehicleEditorSection';
 import { UpdateQuoteModal } from './components/UpdateQuoteModal';
 import { AddVehicleModal } from './components/AddVehicleModal';
+import {
+  PrintableReceiptData,
+  ReceiptVoucherModal,
+} from '../components/ReceiptVoucherModal';
+import { AuthAccountModal } from '../components/AuthAccountModal';
+import { FulfillmentTrackerModal } from '../components/FulfillmentTrackerModal';
+import { KycVaultModal } from '../components/KycVaultModal';
+import { AuditLogSection } from './components/AuditLogSection';
+import { WhatsAppComposerModal } from './components/WhatsAppComposerModal';
+import { CsvImportModal } from './components/CsvImportModal';
+import { DealerQuoteSummaryModal } from '../components/DealerQuoteSummaryModal';
 
 interface AdminDashboardProps {
-  onSwitchToBuyerPortal: () => void;
+  onSwitchPortal: (mode: PortalMode) => void;
 }
 
 const NAV_TITLES: Record<AdminNavId, { title: string; subtitle: string }> = {
@@ -57,59 +66,104 @@ const NAV_TITLES: Record<AdminNavId, { title: string; subtitle: string }> = {
     title: 'Dealer Network',
     subtitle: 'Verify authorized OEM fleet desks and inspect active dealer bids',
   },
+  audit: {
+    title: 'Immutable Audit Log & Comms',
+    subtitle: 'Review cross-portal events, bulk corporate inquiries, and WhatsApp/SMS broadcasts',
+  },
 };
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
-  onSwitchToBuyerPortal,
+  onSwitchPortal,
 }) => {
-  const [activeNav, setActiveNav] = useState<AdminNavId>('pools');
-  const [negotiationPoolId, setNegotiationPoolId] = useState<string | null>(
-    'pool-hyd-creta'
-  );
+  const {
+    pools,
+    catalog,
+    poolBuyers,
+    buyerBookings,
+    refundRecords,
+    dealers,
+    dealerBids,
+    totalLivePoolsCount,
+    totalDepositBuyers,
+    totalDepositsHeld,
+    readyPoolsCount,
+    pendingRefundsCount,
+    publishFinalQuote,
+    acceptDealerBid,
+    saveVehicleFromEditor,
+    updateCityPrice,
+    togglePoolActive,
+    incrementBuyerSlot,
+    lockDeal,
+    approveRefund,
+    processBuyerRefundInPool,
+    sendDealerVoucher,
+    verifyDealer,
+    updateBookingFulfillment,
+    auditLogs,
+    bulkInquiries,
+    updateBulkInquiryStatus,
+    dispatchBroadcast,
+    bulkImportCatalog,
+    resetDemoData,
+  } = useAutoPool();
+
+  const [activeNav, setActiveNav] = useState<AdminNavId>('overview');
+  const [negotiationPoolId, setNegotiationPoolId] = useState<string | null>(null);
   const [isVehicleEditorOpen, setIsVehicleEditorOpen] = useState<boolean>(false);
   const [editingCatalogVehicle, setEditingCatalogVehicle] =
-    useState<VehicleCatalogItem | null>(INITIAL_CATALOG[0]);
+    useState<VehicleCatalogItem | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  const [pools, setPools] = useState<NegotiationPool[]>(INITIAL_NEGOTIATION_POOLS);
-  const [poolBuyers, setPoolBuyers] = useState<PoolBuyerSlot[]>(INITIAL_POOL_BUYERS);
-  const [catalog, setCatalog] = useState<VehicleCatalogItem[]>(INITIAL_CATALOG);
-  const [refundRecords, setRefundRecords] = useState<BookingRefundRecord[]>(
-    INITIAL_BOOKINGS_REFUNDS
-  );
-  const [dealers, setDealers] = useState<DealerPartner[]>(INITIAL_DEALERS);
 
   const [editingQuotePool, setEditingQuotePool] = useState<NegotiationPool | null>(null);
   const [addVehicleOpen, setAddVehicleOpen] = useState(false);
   const [sessionMenuOpen, setSessionMenuOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [fulfillmentBooking, setFulfillmentBooking] = useState<PoolBooking | null>(null);
+  const [kycVaultBooking, setKycVaultBooking] = useState<PoolBooking | null>(null);
+  const [voucherData, setVoucherData] = useState<PrintableReceiptData | null>(null);
+  const [csvImportOpen, setCsvImportOpen] = useState(false);
+  const [waComposerOpen, setWaComposerOpen] = useState(false);
+  const [quoteSummaryOpen, setQuoteSummaryOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Base off-table regional pools & escrow counts so initial KPIs reflect full network scale
-  const additionalLivePools = 9;
-  const additionalEscrowBuyers = 137;
-
-  const totalLivePoolsCount = pools.length + additionalLivePools;
-  const totalDepositBuyers = useMemo(() => {
-    const tableBuyers = pools.reduce((sum, p) => sum + p.bookedBuyers, 0);
-    const refundedOffset = refundRecords.filter((r) => r.status === 'Refunded').length - 1;
-    return Math.max(0, tableBuyers + additionalEscrowBuyers - Math.max(0, refundedOffset));
-  }, [pools, refundRecords]);
-
-  const totalDepositsHeld = totalDepositBuyers * SLOT_DEPOSIT_INR;
-
-  const readyPoolsCount = useMemo(
-    () =>
-      pools.filter(
-        (p) => p.bookedBuyers >= p.targetBuyers && p.status === 'Ready for Negotiation'
-      ).length,
-    [pools]
-  );
-
-  const pendingRefundsCount = useMemo(
-    () => refundRecords.filter((r) => r.status === 'Pending Refund').length,
-    [refundRecords]
-  );
+  const handleOpenBuyerFulfillment = (buyer: PoolBuyerSlot) => {
+    const existing = buyerBookings.find((b) => b.tokenReference === buyer.bookingId);
+    if (existing) {
+      setFulfillmentBooking(existing);
+      return;
+    }
+    const pool = pools.find((p) => p.id === buyer.poolId);
+    if (!pool) return;
+    setFulfillmentBooking({
+      id: `slot-${buyer.bookingId}`,
+      poolId: pool.id,
+      tokenReference: buyer.bookingId,
+      brand: pool.brand,
+      model: pool.vehicleModel,
+      variantName: buyer.variant,
+      colorName: buyer.color,
+      wheelSize: 'Standard OEM',
+      city: pool.city === 'Delhi NCR' ? 'Delhi NCR' : pool.city === 'Bengaluru' ? 'Bengaluru' : pool.city === 'Mumbai' ? 'Mumbai' : pool.city === 'Chennai' ? 'Chennai' : 'Hyderabad',
+      exShowroom: pool.standardOnRoadPrice,
+      poolSavings: Math.max(0, pool.standardOnRoadPrice - (pool.finalNegotiatedPrice ?? pool.standardOnRoadPrice)),
+      onRoadPoolPrice: pool.finalNegotiatedPrice ?? pool.standardOnRoadPrice,
+      escrowPaid: 5000,
+      stage: buyer.decisionStatus === 'Confirmed Deal' ? 3 : 2,
+      buyerName: buyer.customerName,
+      buyerPhone: buyer.customerPhone,
+      dealerName: pool.assignedDealer || 'Pending Allotment',
+      imageUrl: '',
+      createdAt: 'Active Cohort',
+      razorpayPaymentId: buyer.razorpayPaymentId,
+      quoteDecision: buyer.decisionStatus,
+      voucherSent: buyer.voucherSent,
+      kycStatus: 'Pending',
+      pdiStatus: 'Pending',
+      pdiChecks: [],
+    });
+  };
 
   const handleSaveQuote = (
     poolId: string,
@@ -117,26 +171,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     assignedDealer: string,
     status: PoolNegotiationStatus
   ) => {
-    setPools((prev) =>
-      prev.map((p) =>
-        p.id === poolId
-          ? {
-              ...p,
-              finalNegotiatedPrice: negotiatedPrice,
-              assignedDealer,
-              status,
-              lastUpdated: 'Just now',
-            }
-          : p
-      )
-    );
+    publishFinalQuote(poolId, negotiatedPrice, assignedDealer, '2026-11-27', status);
     const target = pools.find((p) => p.id === poolId);
     setEditingQuotePool(null);
     if (target) {
       setToastMessage(
         `Updated deal quote for ${target.vehicleModel} (${target.city}) to ${formatAdminINR(
           negotiatedPrice
-        )}.`
+        )}. Synced live to Buyer Storefront.`
       );
     }
   };
@@ -154,53 +196,35 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     poolTargetSize: number;
     launchPoolNow: boolean;
   }) => {
-    const cityPrices = {} as VehicleCatalogItem['cityPrices'];
+    const cityBreakdowns = {} as Record<
+      AdminCity,
+      { exShowroom: number; standardOnRoad: number; targetPoolDiscount: number }
+    >;
     ADMIN_CITIES.forEach((c) => {
       const offset = c === payload.city ? 0 : 15000;
-      cityPrices[c] = {
+      cityBreakdowns[c] = {
         exShowroom: payload.exShowroom,
         standardOnRoad: payload.standardOnRoad + offset,
         targetPoolDiscount: payload.targetPoolDiscount,
       };
     });
 
-    const newCatalogItem: VehicleCatalogItem = {
-      id: `cat-${Date.now()}`,
+    saveVehicleFromEditor(null, {
       brand: payload.brand,
       model: payload.model,
       variant: payload.variant,
-      fuel: payload.fuel,
       category: payload.category,
+      fuel: payload.fuel,
+      primaryCity: payload.city,
       poolTargetSize: payload.poolTargetSize,
-      activeInPools: payload.launchPoolNow,
-      cityPrices,
-    };
-
-    setCatalog((prev) => [newCatalogItem, ...prev]);
-
-    if (payload.launchPoolNow) {
-      const newPool: NegotiationPool = {
-        id: `pool-${Date.now()}`,
-        vehicleModel: payload.model,
-        variant: payload.variant,
-        brand: payload.brand,
-        category: payload.category,
-        city: payload.city,
-        bookedBuyers: 1,
-        targetBuyers: payload.poolTargetSize,
-        standardOnRoadPrice: payload.standardOnRoad,
-        finalNegotiatedPrice: null,
-        assignedDealer: null,
-        status: 'Forming',
-        lastUpdated: 'Just now',
-      };
-      setPools((prev) => [newPool, ...prev]);
-    }
+      cityBreakdowns,
+      publish: payload.launchPoolNow,
+    });
 
     setAddVehicleOpen(false);
     setToastMessage(
       `Added ${payload.model} (${payload.variant}) to catalog${
-        payload.launchPoolNow ? ` and opened ${payload.city} buyer pool.` : '.'
+        payload.launchPoolNow ? ` and published ${payload.city} pool live to Buyer Storefront.` : '.'
       }`
     );
   };
@@ -212,41 +236,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     category: 'SUV' | 'Compact SUV' | 'Two-Wheeler' | 'EV' | 'Sedan';
     fuel: 'Petrol' | 'Diesel' | 'Electric' | 'Hybrid';
     poolTargetSize: number;
-    cityBreakdowns: Record<AdminCity, { exShowroom: number; standardOnRoad: number; targetPoolDiscount: number }>;
+    cityBreakdowns: Record<
+      AdminCity,
+      { exShowroom: number; standardOnRoad: number; targetPoolDiscount: number }
+    >;
   }) => {
-    if (editingCatalogVehicle) {
-      setCatalog((prev) =>
-        prev.map((item) =>
-          item.id === editingCatalogVehicle.id
-            ? {
-                ...item,
-                brand: payload.brand,
-                model: payload.model,
-                variant: payload.variant,
-                category: payload.category,
-                fuel: payload.fuel,
-                poolTargetSize: payload.poolTargetSize,
-                cityPrices: payload.cityBreakdowns,
-              }
-            : item
-        )
-      );
-    } else {
-      setCatalog((prev) => [
-        {
-          id: `cat-${Date.now()}`,
-          brand: payload.brand,
-          model: payload.model,
-          variant: payload.variant,
-          category: payload.category,
-          fuel: payload.fuel,
-          poolTargetSize: payload.poolTargetSize,
-          activeInPools: false,
-          cityPrices: payload.cityBreakdowns,
-        },
-        ...prev,
-      ]);
-    }
+    saveVehicleFromEditor(editingCatalogVehicle?.id ?? null, {
+      ...payload,
+      primaryCity: 'Hyderabad',
+      publish: false,
+    });
     setIsVehicleEditorOpen(false);
     setToastMessage(`Saved draft for ${payload.model} (${payload.variant}).`);
   };
@@ -259,151 +258,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     fuel: 'Petrol' | 'Diesel' | 'Electric' | 'Hybrid';
     primaryCity: AdminCity;
     poolTargetSize: number;
-    cityBreakdowns: Record<AdminCity, { exShowroom: number; standardOnRoad: number; targetPoolDiscount: number }>;
+    cityBreakdowns: Record<
+      AdminCity,
+      { exShowroom: number; standardOnRoad: number; targetPoolDiscount: number }
+    >;
   }) => {
-    if (editingCatalogVehicle) {
-      setCatalog((prev) =>
-        prev.map((item) =>
-          item.id === editingCatalogVehicle.id
-            ? {
-                ...item,
-                brand: payload.brand,
-                model: payload.model,
-                variant: payload.variant,
-                category: payload.category,
-                fuel: payload.fuel,
-                poolTargetSize: payload.poolTargetSize,
-                activeInPools: true,
-                cityPrices: payload.cityBreakdowns,
-              }
-            : item
-        )
-      );
-    } else {
-      setCatalog((prev) => [
-        {
-          id: `cat-${Date.now()}`,
-          brand: payload.brand,
-          model: payload.model,
-          variant: payload.variant,
-          category: payload.category,
-          fuel: payload.fuel,
-          poolTargetSize: payload.poolTargetSize,
-          activeInPools: true,
-          cityPrices: payload.cityBreakdowns,
-        },
-        ...prev,
-      ]);
-    }
-
-    const existingPool = pools.find(
-      (p) => p.vehicleModel === payload.model && p.city === payload.primaryCity
-    );
-    if (!existingPool) {
-      const cityQuote = payload.cityBreakdowns[payload.primaryCity];
-      setPools((prev) => [
-        {
-          id: `pool-${Date.now()}`,
-          vehicleModel: payload.model,
-          variant: payload.variant,
-          brand: payload.brand,
-          category: payload.category,
-          city: payload.primaryCity,
-          bookedBuyers: 1,
-          targetBuyers: payload.poolTargetSize,
-          standardOnRoadPrice: cityQuote.standardOnRoad,
-          finalNegotiatedPrice: null,
-          assignedDealer: null,
-          status: 'Forming',
-          lastUpdated: 'Just now',
-        },
-        ...prev,
-      ]);
-    }
-
+    saveVehicleFromEditor(editingCatalogVehicle?.id ?? null, {
+      ...payload,
+      publish: true,
+    });
     setIsVehicleEditorOpen(false);
     setToastMessage(
-      `Published ${payload.model} (${payload.variant}) with ${payload.primaryCity} city pricing to buyer app.`
+      `Published ${payload.model} (${payload.variant}) with ${payload.primaryCity} pricing live to Buyer Storefront.`
     );
-  };
-
-  const handleUpdateCityPrice = (
-    itemId: string,
-    city: AdminCity,
-    exShowroom: number,
-    standardOnRoad: number,
-    targetPoolDiscount: number
-  ) => {
-    setCatalog((prev) =>
-      prev.map((item) =>
-        item.id === itemId
-          ? {
-              ...item,
-              cityPrices: {
-                ...item.cityPrices,
-                [city]: { exShowroom, standardOnRoad, targetPoolDiscount },
-              },
-            }
-          : item
-      )
-    );
-    setToastMessage(`Saved ${city} pricing update.`);
-  };
-
-  const handleTogglePoolActive = (itemId: string) => {
-    setCatalog((prev) =>
-      prev.map((item) =>
-        item.id === itemId ? { ...item, activeInPools: !item.activeInPools } : item
-      )
-    );
-  };
-
-  const handleIncrementBuyerSlot = (poolId: string) => {
-    setPools((prev) =>
-      prev.map((p) => {
-        if (p.id !== poolId) return p;
-        const nextCount = Math.min(p.targetBuyers, p.bookedBuyers + 1);
-        const reachedTarget = nextCount >= p.targetBuyers;
-        return {
-          ...p,
-          bookedBuyers: nextCount,
-          status:
-            reachedTarget && p.finalNegotiatedPrice === null
-              ? 'Ready for Negotiation'
-              : p.status,
-          lastUpdated: 'Just now',
-        };
-      })
-    );
-  };
-
-  const handleLockDeal = (poolId: string) => {
-    setPools((prev) =>
-      prev.map((p) =>
-        p.id === poolId ? { ...p, status: 'Deal Locked', lastUpdated: 'Just now' } : p
-      )
-    );
-    setToastMessage('Dealer batch locked and VIN allocation triggered.');
-  };
-
-  const handleApproveRefund = (bookingId: string) => {
-    setRefundRecords((prev) =>
-      prev.map((r) =>
-        r.bookingId === bookingId
-          ? { ...r, status: 'Refunded', reason: 'Instant ₹5,000 UPI refund processed' }
-          : r
-      )
-    );
-    setToastMessage(`Approved ₹5,000 escrow refund for booking ${bookingId}.`);
-  };
-
-  const handleVerifyDealer = (dealerId: string) => {
-    setDealers((prev) =>
-      prev.map((d) =>
-        d.id === dealerId ? { ...d, status: 'Verified Partner' } : d
-      )
-    );
-    setToastMessage('Dealer partner verified and enabled for pool bidding.');
   };
 
   const handlePublishFinalQuote = (
@@ -412,19 +279,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     assignedDealer: string,
     validUntil: string
   ) => {
-    setPools((prev) =>
-      prev.map((p) =>
-        p.id === poolId
-          ? {
-              ...p,
-              finalNegotiatedPrice: negotiatedPrice,
-              assignedDealer,
-              status: 'Quote Updated',
-              lastUpdated: 'Just now',
-            }
-          : p
-      )
-    );
+    publishFinalQuote(poolId, negotiatedPrice, assignedDealer, validUntil, 'Quote Updated');
     const target = pools.find((p) => p.id === poolId);
     if (target) {
       setToastMessage(
@@ -433,24 +288,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  const handleProcessBuyerRefund = (bookingId: string) => {
-    setPoolBuyers((prev) =>
-      prev.map((b) =>
-        b.bookingId === bookingId ? { ...b, decisionStatus: 'Refunded' } : b
-      )
-    );
-    setToastMessage(`Processed instant ₹5,000 Razorpay refund for ${bookingId}.`);
-  };
-
-  const handleSendDealerVoucher = (bookingId: string) => {
-    setPoolBuyers((prev) =>
-      prev.map((b) => (b.bookingId === bookingId ? { ...b, voucherSent: true } : b))
-    );
-    setToastMessage(`Dispatched dealer allotment voucher for ${bookingId}.`);
-  };
-
-  const handleCallCustomer = (customerName: string, phone: string) => {
-    setToastMessage(`Initiating bridge call to ${customerName} (${phone}).`);
+  const handleAcceptDealerBid = (bidId: string, validUntil: string) => {
+    const bid = dealerBids.find((b) => b.id === bidId);
+    acceptDealerBid(bidId, validUntil);
+    if (bid) {
+      setToastMessage(
+        `Accepted ${bid.dealerName}'s bid of ${formatAdminINR(
+          bid.offeredOnRoadPrice
+        )}. Published live to Buyer Storefront & notified cohort.`
+      );
+    }
   };
 
   const activeNegotiationPool = useMemo(
@@ -467,32 +314,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       : activeNav === 'pools' && negotiationPoolId
       ? {
           title: 'Pool Negotiation & Customer Quote Manager',
-          subtitle: 'Publish winning partner dealer quotes and manage registered ₹5,000 buyer slots',
+          subtitle: 'Evaluate live dealer bids, publish winning quotes, and manage ₹5,000 buyer slots',
         }
       : NAV_TITLES[activeNav];
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] flex">
-      {/* Left Fixed Navigation Sidebar (240px) */}
       <AdminSidebar
         activeNav={activeNav}
         onSelectNav={(nav) => {
           setActiveNav(nav);
           setIsVehicleEditorOpen(false);
-          if (nav !== 'pools') {
-            setNegotiationPoolId(null);
-          } else {
-            setNegotiationPoolId(null);
-          }
+          setNegotiationPoolId(null);
         }}
         pendingRefundCount={pendingRefundsCount}
         readyPoolsCount={readyPoolsCount}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
         onLogoutClick={() => setSessionMenuOpen(true)}
+        onSwitchPortal={onSwitchPortal}
       />
 
-      {/* Main Content Area (offset 240px on desktop for 1440px layout) */}
       <div className="flex-1 lg:pl-[240px] min-w-0 flex flex-col">
         <AdminHeader
           title={headerMeta.title}
@@ -505,6 +347,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             setIsVehicleEditorOpen(true);
           }}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
+          onOpenAuth={() => setAuthModalOpen(true)}
         />
 
         {toastMessage && (
@@ -556,12 +399,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <CatalogPricesSection
                 catalog={catalog}
                 searchQuery={searchQuery}
-                onUpdateCityPrice={handleUpdateCityPrice}
-                onTogglePoolActive={handleTogglePoolActive}
+                onUpdateCityPrice={(itemId, city, ex, onRoad, discount) => {
+                  updateCityPrice(itemId, city, ex, onRoad, discount);
+                  setToastMessage(`Saved ${city} pricing update.`);
+                }}
+                onTogglePoolActive={togglePoolActive}
                 onOpenVehicleEditor={(item) => {
                   setEditingCatalogVehicle(item);
                   setIsVehicleEditorOpen(true);
                 }}
+                onOpenCsvImport={() => setCsvImportOpen(true)}
               />
             ))}
 
@@ -572,21 +419,37 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 allPools={pools}
                 buyers={poolBuyers}
                 dealers={dealers}
+                dealerBids={dealerBids}
                 globalSearchQuery={searchQuery}
                 onBackToPools={() => setNegotiationPoolId(null)}
                 onSelectPool={(id) => setNegotiationPoolId(id)}
                 onPublishFinalQuote={handlePublishFinalQuote}
-                onProcessBuyerRefund={handleProcessBuyerRefund}
-                onSendDealerVoucher={handleSendDealerVoucher}
-                onCallCustomer={handleCallCustomer}
+                onAcceptDealerBid={handleAcceptDealerBid}
+                onProcessBuyerRefund={(bookingId) => {
+                  processBuyerRefundInPool(bookingId);
+                  setToastMessage(`Processed instant ₹5,000 Razorpay refund for ${bookingId}.`);
+                }}
+                onSendDealerVoucher={(bookingId) => {
+                  sendDealerVoucher(bookingId);
+                  setToastMessage(`Dispatched dealer allotment voucher for ${bookingId}.`);
+                }}
+                onCallCustomer={(customerName, phone) =>
+                  setToastMessage(`Initiating bridge call to ${customerName} (${phone}).`)
+                }
+                onPrintVoucher={(data) => setVoucherData(data)}
+                onOpenFulfillment={handleOpenBuyerFulfillment}
+                onPrintQuoteSummary={() => setQuoteSummaryOpen(true)}
               />
             ) : (
               <ActivePoolsSection
                 pools={pools}
                 searchQuery={searchQuery}
                 onUpdateQuoteClick={(pool) => setNegotiationPoolId(pool.id)}
-                onIncrementBuyerSlot={handleIncrementBuyerSlot}
-                onLockDeal={handleLockDeal}
+                onIncrementBuyerSlot={incrementBuyerSlot}
+                onLockDeal={(poolId) => {
+                  lockDeal(poolId);
+                  setToastMessage('Dealer batch locked and VIN allocation triggered.');
+                }}
               />
             ))}
 
@@ -594,7 +457,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <BookingsRefundsSection
               records={refundRecords}
               searchQuery={searchQuery}
-              onApproveRefund={handleApproveRefund}
+              onApproveRefund={(bookingId) => {
+                approveRefund(bookingId);
+                setToastMessage(`Approved ₹5,000 escrow refund for booking ${bookingId}.`);
+              }}
             />
           )}
 
@@ -602,13 +468,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <DealerNetworkSection
               dealers={dealers}
               searchQuery={searchQuery}
-              onVerifyDealer={handleVerifyDealer}
+              onVerifyDealer={(dealerId) => {
+                verifyDealer(dealerId);
+                setToastMessage('Dealer partner verified and enabled for pool bidding.');
+              }}
+            />
+          )}
+
+          {activeNav === 'audit' && (
+            <AuditLogSection
+              logs={auditLogs}
+              bulkInquiries={bulkInquiries}
+              searchQuery={searchQuery}
+              onOpenComposer={() => setWaComposerOpen(true)}
+              onUpdateBulkStatus={(id, status) => {
+                updateBulkInquiryStatus(id, status);
+                setToastMessage(`Updated bulk inquiry ${id.toUpperCase()} status to "${status}".`);
+              }}
             />
           )}
         </main>
       </div>
 
-      {/* Update Deal Quote Modal */}
       <UpdateQuoteModal
         pool={editingQuotePool}
         dealers={dealers}
@@ -616,14 +497,87 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         onSaveQuote={handleSaveQuote}
       />
 
-      {/* Add New Vehicle Modal */}
       <AddVehicleModal
         isOpen={addVehicleOpen}
         onClose={() => setAddVehicleOpen(false)}
         onAddVehicle={handleAddVehicle}
       />
 
-      {/* Session / Portal Switcher Modal triggered from bottom Logout icon */}
+      <ReceiptVoucherModal data={voucherData} onClose={() => setVoucherData(null)} />
+
+      <AuthAccountModal isOpen={authModalOpen} onClose={() => setAuthModalOpen(false)} />
+
+      <FulfillmentTrackerModal
+        booking={fulfillmentBooking}
+        actorRole="admin"
+        onClose={() => setFulfillmentBooking(null)}
+        onOpenKycVault={(bk) => {
+          setFulfillmentBooking(null);
+          setKycVaultBooking(bk);
+        }}
+        onSave={(bookingId, patch) => {
+          updateBookingFulfillment(bookingId, patch, 'admin', fulfillmentBooking ?? undefined);
+          setToastMessage(
+            `Saved VIN/PDI tracking update${patch.vinNumber ? ` (VIN: ${patch.vinNumber})` : ''}. Synced to live notifications.`
+          );
+        }}
+      />
+
+      <KycVaultModal
+        booking={
+          kycVaultBooking
+            ? buyerBookings.find(
+                (b) => b.id === kycVaultBooking.id || b.tokenReference === kycVaultBooking.tokenReference
+              ) || kycVaultBooking
+            : null
+        }
+        actorRole="admin"
+        onClose={() => setKycVaultBooking(null)}
+        onUpdateVault={(bookingId, vault, derivedKycStatus) => {
+          updateBookingFulfillment(
+            bookingId,
+            { kycVault: vault, kycStatus: derivedKycStatus },
+            'admin',
+            kycVaultBooking ?? undefined
+          );
+          setToastMessage(
+            `Updated KYC / RC vault (${derivedKycStatus}). Synced live across portals.`
+          );
+        }}
+      />
+
+      <CsvImportModal
+        isOpen={csvImportOpen}
+        onClose={() => setCsvImportOpen(false)}
+        onImportRows={(rows) => {
+          const count = bulkImportCatalog(rows);
+          setToastMessage(
+            `Imported/updated ${count} catalog & city price row(s). Logged to Audit Trail.`
+          );
+        }}
+      />
+
+      <WhatsAppComposerModal
+        isOpen={waComposerOpen}
+        onClose={() => setWaComposerOpen(false)}
+        pools={pools}
+        onDispatch={(payload) => {
+          dispatchBroadcast(payload);
+          setToastMessage(
+            `Dispatched ${payload.channel} broadcast to ${payload.recipientCount} buyers in ${payload.audienceLabel}.`
+          );
+        }}
+      />
+
+      <DealerQuoteSummaryModal
+        isOpen={quoteSummaryOpen}
+        onClose={() => setQuoteSummaryOpen(false)}
+        pool={activeNegotiationPool}
+        bids={dealerBids}
+        dealers={dealers}
+      />
+
+      {/* Session / Portal Switcher Modal */}
       {sessionMenuOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B192C]/50 backdrop-blur-xs p-4"
@@ -646,17 +600,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
             <p className="text-xs text-[#64748B] leading-relaxed">
               Signed in as <span className="font-bold text-[#0F172A]">Operations Admin</span>{' '}
-              (Fleet &amp; Pricing Desk). Switch to the buyer-facing Bharat AutoPool storefront or
-              continue managing pools.
+              (Fleet &amp; Pricing Desk). Changes sync live across all three portals via local
+              persistence.
             </p>
             <div className="space-y-2.5 pt-1">
               <button
                 type="button"
                 onClick={() => {
                   setSessionMenuOpen(false);
-                  onSwitchToBuyerPortal();
+                  onSwitchPortal('dealer');
                 }}
-                className="w-full h-11 bg-[#0B192C] text-white text-xs font-bold rounded-lg hover:bg-[#162B47] inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full h-10 bg-amber-500 text-white text-xs font-bold rounded-lg hover:bg-amber-600 inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Gavel className="w-4 h-4" />
+                Open Dealer Bidding Portal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSessionMenuOpen(false);
+                  onSwitchPortal('buyer');
+                }}
+                className="w-full h-10 bg-[#0B192C] text-white text-xs font-bold rounded-lg hover:bg-[#162B47] inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <ExternalLink className="w-4 h-4" />
                 Preview Buyer Storefront
@@ -664,10 +629,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  resetDemoData();
                   setSessionMenuOpen(false);
-                  setToastMessage('Operations Admin session verified.');
+                  setNegotiationPoolId(null);
+                  setActiveNav('overview');
+                  setToastMessage('Reset all demo pools, bids, and bookings to default seed data.');
                 }}
-                className="w-full h-11 bg-white text-[#0B192C] border border-[#E2E8F0] text-xs font-semibold rounded-lg hover:bg-[#F8FAFC] inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full h-10 bg-white text-[#BA1A1A] border border-red-200 text-xs font-semibold rounded-lg hover:bg-red-50 inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Reset Demo Data
+              </button>
+              <button
+                type="button"
+                onClick={() => setSessionMenuOpen(false)}
+                className="w-full h-10 bg-white text-[#0B192C] border border-[#E2E8F0] text-xs font-semibold rounded-lg hover:bg-[#F8FAFC] inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Lock className="w-3.5 h-3.5" />
                 Stay in Admin Portal

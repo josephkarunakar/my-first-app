@@ -1,5 +1,9 @@
 import React from 'react';
-import { Menu, Plus, Search, X } from 'lucide-react';
+import { Cloud, Menu, Plus, Search, X } from 'lucide-react';
+import { NotificationCenter } from '../../components/NotificationCenter';
+import { PWAInstallButton } from '../../components/PWAInstallButton';
+import { LanguageSwitcher } from '../../i18n/LanguageContext';
+import { useAutoPool } from '../../store/AutoPoolContext';
 
 interface AdminHeaderProps {
   title: string;
@@ -8,6 +12,7 @@ interface AdminHeaderProps {
   onSearchChange: (value: string) => void;
   onOpenAddVehicle: () => void;
   onOpenMobileMenu: () => void;
+  onOpenAuth: () => void;
 }
 
 export const AdminHeader: React.FC<AdminHeaderProps> = ({
@@ -17,7 +22,10 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
   onSearchChange,
   onOpenAddVehicle,
   onOpenMobileMenu,
+  onOpenAuth,
 }) => {
+  const { authUser, cloudSynced } = useAutoPool();
+
   return (
     <header className="sticky top-0 z-20 bg-white border-b border-[#E2E8F0]">
       <div className="px-4 md:px-8 h-[72px] flex items-center justify-between gap-4">
@@ -39,9 +47,9 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
           </div>
         </div>
 
-        {/* Right: Quick Search Bar + Primary CTA */}
-        <div className="flex items-center gap-3 shrink-0">
-          <div className="relative hidden md:block w-80 lg:w-96">
+        {/* Right: Quick Search Bar + Notifications + Cloud Auth + Primary CTA */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          <div className="relative hidden xl:block w-80">
             <Search className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -63,13 +71,33 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
             )}
           </div>
 
+          <LanguageSwitcher variant="light" />
+          <PWAInstallButton variant="light" />
+          <NotificationCenter audience="admin" variant="light" />
+
+          <button
+            type="button"
+            onClick={onOpenAuth}
+            className={`h-9 px-3 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+              authUser
+                ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46] hover:bg-[#D1FAE5]'
+                : 'bg-white border-[#E2E8F0] text-[#0B192C] hover:bg-[#F8FAFC]'
+            }`}
+          >
+            <Cloud className={`w-3.5 h-3.5 ${cloudSynced ? 'text-[#059669]' : 'text-[#64748B]'}`} />
+            <span className="hidden sm:inline">
+              {authUser ? authUser.role.toUpperCase() : 'Sign In'}
+            </span>
+          </button>
+
           <button
             type="button"
             onClick={onOpenAddVehicle}
             className="h-10 px-4 bg-[#0B192C] text-white text-xs md:text-sm font-bold rounded-lg hover:bg-[#162B47] active:scale-[0.99] transition-all inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
           >
             <Plus className="w-4 h-4" />
-            <span>Add New Vehicle</span>
+            <span className="hidden sm:inline">Add New Vehicle</span>
+            <span className="sm:hidden">Add</span>
           </button>
         </div>
       </div>

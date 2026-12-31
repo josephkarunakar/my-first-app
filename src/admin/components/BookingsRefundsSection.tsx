@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, RotateCcw } from 'lucide-react';
+import { CheckCircle2, Download, RotateCcw } from 'lucide-react';
 import { BookingRefundRecord, RefundStatus } from '../adminTypes';
 import { formatAdminINR } from '../adminData';
+import { exportToCsv } from '../../utils/exportCsv';
 
 interface BookingsRefundsSectionProps {
   records: BookingRefundRecord[];
@@ -41,28 +42,66 @@ export const BookingsRefundsSection: React.FC<BookingsRefundsSectionProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 p-1 bg-[#F1F5F9] rounded-lg">
-          {(
-            [
-              { id: 'All', label: `All (${records.length})` },
-              { id: 'Pending Refund', label: `Pending Refunds (${pendingCount})` },
-              { id: 'Active Slot', label: 'Active Slots' },
-              { id: 'Refunded', label: 'Refunded' },
-            ] as { id: 'All' | RefundStatus; label: string }[]
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setStatusFilter(tab.id)}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md cursor-pointer ${
-                statusFilter === tab.id
-                  ? 'bg-white text-[#0B192C] shadow-xs'
-                  : 'text-[#64748B] hover:text-[#0F172A]'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-[#F1F5F9] rounded-lg">
+            {(
+              [
+                { id: 'All', label: `All (${records.length})` },
+                { id: 'Pending Refund', label: `Pending Refunds (${pendingCount})` },
+                { id: 'Active Slot', label: 'Active Slots' },
+                { id: 'Refunded', label: 'Refunded' },
+              ] as { id: 'All' | RefundStatus; label: string }[]
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusFilter(tab.id)}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md cursor-pointer whitespace-nowrap ${
+                  statusFilter === tab.id
+                    ? 'bg-white text-[#0B192C] shadow-xs'
+                    : 'text-[#64748B] hover:text-[#0F172A]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              exportToCsv(
+                'bharat-autopool-refund-ledger.csv',
+                [
+                  'Booking ID',
+                  'Customer',
+                  'Phone',
+                  'Vehicle',
+                  'Variant',
+                  'City',
+                  'Deposit (INR)',
+                  'Requested At',
+                  'Reason',
+                  'Status',
+                ],
+                filtered.map((r) => [
+                  r.bookingId,
+                  r.customerName,
+                  r.customerPhone,
+                  r.vehicleModel,
+                  r.variant,
+                  r.city,
+                  r.depositAmount,
+                  r.requestedAt,
+                  r.reason,
+                  r.status,
+                ])
+              )
+            }
+            className="px-3 py-2 bg-white border border-[#E2E8F0] hover:border-[#0B192C] text-[#0B192C] text-xs font-bold rounded-lg inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Export CSV
+          </button>
         </div>
       </div>
 

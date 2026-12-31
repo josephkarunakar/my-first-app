@@ -1,12 +1,15 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
-  Calculator,
+  BellRing,
   Check,
   Clock,
   Disc,
   Fuel,
   Gauge,
+  Heart,
+  RefreshCcw,
+  Share2,
   ShieldCheck,
   Zap,
 } from 'lucide-react';
@@ -15,10 +18,13 @@ import {
   CITIES,
   computeOnRoadBreakup,
   formatINR,
-  formatLakhs,
 } from '../data/poolsData';
 import { BrandEmblem, VehicleImage } from './BrandEmblem';
 import { PoolProgressBar } from './PoolProgressBar';
+import { EmiFinancingCalculator } from './EmiFinancingCalculator';
+import { CountdownBadge } from './CountdownBadge';
+import { CityPriceComparisonChart } from './CityPriceComparisonChart';
+import { HandoverReviewsSection } from './HandoverReviewsSection';
 
 interface VehicleDetailViewProps {
   pool: CarPool;
@@ -27,6 +33,11 @@ interface VehicleDetailViewProps {
   onSelectCity: (city: CityCode) => void;
   onSwitchPool: (poolId: string) => void;
   onBack: () => void;
+  isWishlisted: boolean;
+  onToggleWishlist: (poolId: string) => void;
+  waitlistCount: number;
+  onOpenWaitlist: (pool: CarPool) => void;
+  onOpenExchange: (payload: { newCarOnRoadPrice: number; poolSavings: number; vehicleLabel: string }) => void;
   onCommitSlot: (payload: {
     pool: CarPool;
     variantName: string;
@@ -45,16 +56,35 @@ export const VehicleDetailView: React.FC<VehicleDetailViewProps> = ({
   onSelectCity,
   onSwitchPool,
   onBack,
+  isWishlisted,
+  onToggleWishlist,
+  waitlistCount,
+  onOpenWaitlist,
+  onOpenExchange,
   onCommitSlot,
 }) => {
   const [variantIdx, setVariantIdx] = useState(0);
   const [wheelIdx, setWheelIdx] = useState(0);
   const [colorIdx, setColorIdx] = useState(0);
+  const [copiedLink, setCopiedLink] = useState(false);
 
-  // EMI Calculator state
-  const [downPayment, setDownPayment] = useState<number>(400000);
-  const [tenureMonths, setTenureMonths] = useState<number>(60);
-  const [interestRate, setInterestRate] = useState<number>(8.85);
+  const handleShareInvite = async () => {
+    const shareUrl = `${window.location.origin}/?pool=${encodeURIComponent(pool.id)}&city=${encodeURIComponent(selectedCity)}`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2500);
+    } catch {
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2500);
+    }
+  };
+
+  useEffect(() => {
+    setVariantIdx(0);
+    setWheelIdx(0);
+    setColorIdx(0);
+  }, [pool.id]);
 
   const safeVariant = pool.variants[variantIdx] || pool.variants[0];
   const safeWheel = pool.wheels[wheelIdx] || pool.wheels[0];
@@ -72,33 +102,11 @@ export const VehicleDetailView: React.FC<VehicleDetailViewProps> = ({
     [safeVariant, safeWheel, selectedCity]
   );
 
-  // EMI Formula: P * r * (1+r)^n / ((1+r)^n - 1)
-  const emiMetrics = useMemo(() => {
-    const clampedDown = Math.min(downPayment, breakup.poolOnRoad - 100000);
-    const poolPrincipal = Math.max(0, breakup.poolOnRoad - clampedDown);
-    const soloPrincipal = Math.max(0, breakup.soloOnRoad - clampedDown);
-    const monthlyRate = interestRate / 12 / 100;
-    const factor = Math.pow(1 + monthlyRate, tenureMonths);
-
-    const calcEmi = (p: number) =>
-      monthlyRate === 0 ? p / tenureMonths : (p * monthlyRate * factor) / (factor - 1);
-
-    const poolEmi = Math.round(calcEmi(poolPrincipal));
-    const soloEmi = Math.round(calcEmi(soloPrincipal));
-    const totalInterestSaved = Math.max(
-      0,
-      Math.round(soloEmi * tenureMonths - soloPrincipal - (poolEmi * tenureMonths - poolPrincipal))
-    );
-
-    return {
-      clampedDown,
-      poolPrincipal,
-      poolEmi,
-      soloEmi,
-      monthlyEmiSaved: Math.max(0, soloEmi - poolEmi),
-      totalInterestSaved,
-    };
-  }, [breakup, downPayment, tenureMonths, interestRate]);
+  const effectiveLoanPoolPrice = pool.publishedDealerQuote ?? breakup.poolOnRoad;
+  const effectiveLoanSoloPrice =
+    pool.publishedDealerQuote && pool.standardOnRoadRef
+      ? pool.standardOnRoadRef
+      : breakup.soloOnRoad;
 
   return (
     <div className="max-w-[1280px] mx-auto px-4 md:px-8 py-6 md:py-10 space-y-8">
@@ -113,8 +121,39 @@ export const VehicleDetailView: React.FC<VehicleDetailViewProps> = ({
           Back to Active Pools
         </button>
 
-        <div className="flex items-center gap-3">
-          <label htmlFor="detail-pool-switch" className="text-xs font-semibold text-[#64748B]">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => onToggleWishlist(pool.id)}
+            className={`h-10 px-3 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              isWishlisted
+                ? 'bg-[#FEF2F2] border-[#FECACA] text-[#BA1A1A]'
+                : 'bg-white border-[#E2E8F0] text-[#0B192C] hover:bg-[#F8FAFC]'
+            }`}
+          >
+            <Heart className={`w-3.5 h-3.5 ${isWishlisted ? 'fill-[#BA1A1A]' : ''}`} />
+            {isWishlisted ? 'Saved' : 'Save'}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleShareInvite}
+            className="h-10 px-3 rounded-lg border border-[#E2E8F0] bg-white hover:bg-[#F8FAFC] text-[#0B192C] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+          >
+            {copiedLink ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-[#059669]" />
+                <span className="text-[#059669]">Invite Link Copied</span>
+              </>
+            ) : (
+              <>
+                <Share2 className="w-3.5 h-3.5" />
+                Share Pool Invite
+              </>
+            )}
+          </button>
+
+          <label htmlFor="detail-pool-switch" className="text-xs font-semibold text-[#64748B] ml-1">
             Switch Pool:
           </label>
           <select
@@ -436,132 +475,30 @@ export const VehicleDetailView: React.FC<VehicleDetailViewProps> = ({
             </div>
           </div>
 
-          {/* Interactive EMI & Loan Savings Calculator */}
-          <div className="bg-white border border-[#E2E8F0] rounded-2xl p-6 space-y-5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#0B192C]">
-                  <Calculator className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className="text-lg font-bold text-[#0B192C]">
-                    Pool Financing & EMI Calculator
-                  </h2>
-                  <p className="text-xs text-[#64748B]">
-                    Pre-negotiated institutional auto loan rates from partner banks
-                  </p>
-                </div>
-              </div>
-            </div>
+          {/* Interactive 5-City On-Road Price Comparison Chart */}
+          <CityPriceComparisonChart
+            exShowroom={safeVariant.exShowroom}
+            poolDiscount={safeVariant.poolDiscount}
+            wheelDelta={safeWheel.priceDelta}
+            fuel={safeVariant.fuel}
+            selectedCity={selectedCity}
+            onSelectCity={onSelectCity}
+            vehicleLabel={`${pool.brand} ${pool.model}`}
+          />
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="space-y-4">
-                <div>
-                  <div className="flex items-center justify-between text-xs mb-1.5">
-                    <span className="font-semibold text-[#44474C]">Down Payment</span>
-                    <span className="font-bold text-[#0B192C] tabular-nums">
-                      {formatINR(emiMetrics.clampedDown)}
-                    </span>
-                  </div>
-                  <div className="flex items-center h-11 bg-white border border-[#E2E8F0] rounded-lg overflow-hidden focus-within:border-[#0B192C]">
-                    <span className="px-3 text-sm font-semibold text-[#64748B] border-r border-[#E2E8F0]">
-                      ₹
-                    </span>
-                    <input
-                      type="number"
-                      min={100000}
-                      max={breakup.poolOnRoad - 100000}
-                      step={50000}
-                      value={emiMetrics.clampedDown}
-                      onChange={(e) => setDownPayment(Math.max(0, Number(e.target.value)))}
-                      aria-label="Down payment in Rupees"
-                      className="w-full px-3 text-sm font-bold text-[#0B192C] tabular-nums focus:outline-none"
-                    />
-                  </div>
-                </div>
+          {/* Dynamic EMI & Car Loan Financing Estimator */}
+          <EmiFinancingCalculator
+            poolOnRoad={effectiveLoanPoolPrice}
+            soloOnRoad={effectiveLoanSoloPrice}
+            cityLabel={selectedCity}
+            vehicleLabel={`${pool.brand} ${pool.model}`}
+            escrowTokenAmount={pool.escrowTokenAmount}
+            isPublishedQuote={Boolean(pool.publishedDealerQuote)}
+            assignedDealerName={pool.assignedDealerName}
+          />
 
-                <div>
-                  <div className="flex items-center justify-between text-xs mb-1.5">
-                    <span className="font-semibold text-[#44474C]">Loan Tenure</span>
-                    <span className="font-bold text-[#0B192C] tabular-nums">
-                      {tenureMonths} Months
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-4 gap-1.5 p-1 bg-[#F1F5F9] rounded-lg">
-                    {[36, 48, 60, 84].map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => setTenureMonths(m)}
-                        className={`py-2 text-xs font-bold rounded-md cursor-pointer transition-colors ${
-                          tenureMonths === m
-                            ? 'bg-white text-[#0B192C] shadow-sm'
-                            : 'text-[#64748B] hover:text-[#0F172A]'
-                        }`}
-                      >
-                        {m}m
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between text-xs mb-1.5">
-                    <span className="font-semibold text-[#44474C]">Interest Rate (p.a.)</span>
-                    <span className="font-bold text-[#0B192C] tabular-nums">
-                      {interestRate.toFixed(2)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={8.25}
-                    max={11.0}
-                    step={0.15}
-                    value={interestRate}
-                    onChange={(e) => setInterestRate(Number(e.target.value))}
-                    aria-label="Interest rate percentage"
-                    className="w-full autopool-range"
-                  />
-                </div>
-              </div>
-
-              <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-5 flex flex-col justify-between tabular-nums">
-                <div>
-                  <span className="text-xs font-semibold text-[#64748B]">
-                    Estimated Pool Monthly EMI
-                  </span>
-                  <div className="text-3xl font-extrabold text-[#0B192C] mt-1">
-                    {formatINR(emiMetrics.poolEmi)}
-                    <span className="text-xs font-medium text-[#64748B]"> / mo</span>
-                  </div>
-                  <div className="text-xs text-[#64748B] mt-1">
-                    vs Solo EMI {formatINR(emiMetrics.soloEmi)}/mo
-                  </div>
-                </div>
-
-                <div className="pt-4 mt-4 border-t border-[#E2E8F0] space-y-2 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#64748B]">Loan Principal</span>
-                    <span className="font-bold text-[#0F172A]">
-                      {formatLakhs(emiMetrics.poolPrincipal)}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#059669] font-semibold">Monthly EMI Reduction</span>
-                    <span className="font-bold text-[#059669]">
-                      -{formatINR(emiMetrics.monthlyEmiSaved)}/mo
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#059669] font-semibold">Extra Interest Saved</span>
-                    <span className="font-bold text-[#059669]">
-                      {formatINR(emiMetrics.totalInterestSaved)}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+          {/* Verified Buyer Handover Reviews & Delivery Gallery */}
+          <HandoverReviewsSection activeBrand={pool.brand} activeModel={pool.model} />
         </div>
 
         {/* Right 5 Columns: Sticky Pool Commitment Card */}
@@ -579,14 +516,33 @@ export const VehicleDetailView: React.FC<VehicleDetailViewProps> = ({
                   On-Road {selectedCity} · {safeVariant.name}
                 </p>
               </div>
-              <div className="text-right tabular-nums">
-                <div className="text-xs font-bold text-[#B45309] inline-flex items-center gap-1">
-                  <Clock className="w-3.5 h-3.5" />
-                  {pool.hoursRemaining}h left
-                </div>
-                <div className="text-[11px] text-[#64748B] mt-0.5">Batch lock window</div>
+              <div className="text-right tabular-nums space-y-1">
+                <CountdownBadge
+                  poolId={pool.id}
+                  hoursRemaining={pool.hoursRemaining}
+                  variant="default"
+                />
+                <div className="text-[11px] text-[#64748B]">Live lock window</div>
               </div>
             </div>
+
+            {pool.publishedDealerQuote && pool.assignedDealerName && (
+              <div className="bg-[#ECFDF5] border border-[#A7F3D0] rounded-xl p-3.5 text-xs space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-[#065F46] inline-flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4 text-[#059669]" />
+                    Winning Dealer Quote Published
+                  </span>
+                  <span className="font-extrabold text-[#059669] tabular-nums">
+                    {formatINR(pool.publishedDealerQuote)}
+                  </span>
+                </div>
+                <div className="text-[11px] text-[#047857]">
+                  Awarded to <span className="font-bold">{pool.assignedDealerName}</span>
+                  {pool.quoteValidUntil ? ` · Valid until ${pool.quoteValidUntil}` : ''}
+                </div>
+              </div>
+            )}
 
             <PoolProgressBar
               bookedCount={pool.bookedCount}
@@ -657,6 +613,32 @@ export const VehicleDetailView: React.FC<VehicleDetailViewProps> = ({
               className="w-full h-12 bg-[#0B192C] text-white text-sm font-bold rounded-lg hover:bg-[#162B47] active:scale-[0.99] transition-all cursor-pointer tabular-nums"
             >
               Lock Pool Slot ({formatINR(pool.escrowTokenAmount)} Refundable)
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                onOpenExchange({
+                  newCarOnRoadPrice: effectiveLoanPoolPrice,
+                  poolSavings: Math.max(0, effectiveLoanSoloPrice - effectiveLoanPoolPrice),
+                  vehicleLabel: `${pool.brand} ${pool.model}`,
+                })
+              }
+              className="w-full h-10 bg-[#F8FAFC] hover:bg-[#ECFDF5] border border-[#E2E8F0] hover:border-[#A7F3D0] text-[#0B192C] hover:text-[#065F46] text-xs font-bold rounded-lg inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            >
+              <RefreshCcw className="w-3.5 h-3.5 text-[#059669]" />
+              Estimate Old Car Exchange Value (+₹25,000 Bonus)
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onOpenWaitlist(pool)}
+              className="w-full h-10 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-xs font-bold rounded-lg inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            >
+              <BellRing className="w-3.5 h-3.5 text-amber-700" />
+              {pool.bookedCount >= pool.targetCount
+                ? `Join Full-Pool Waitlist Alert${waitlistCount ? ` (${waitlistCount})` : ''}`
+                : `Get Priority Drop Alert${waitlistCount ? ` (${waitlistCount})` : ''}`}
             </button>
 
             <p className="text-[11px] text-[#64748B] text-center leading-relaxed">

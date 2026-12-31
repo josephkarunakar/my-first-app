@@ -4,26 +4,35 @@ import {
   Calendar,
   CheckCircle2,
   ChevronRight,
+  Download,
+  Gavel,
   PhoneCall,
+  Printer,
   RotateCcw,
   Search,
   Send,
   ShieldCheck,
   TicketCheck,
+  Truck,
 } from 'lucide-react';
 import {
+  DealerBid,
   DealerPartner,
   NegotiationPool,
   PoolBuyerDecision,
   PoolBuyerSlot,
 } from '../adminTypes';
 import { formatAdminINR, formatAdminLakhs } from '../adminData';
+import { exportToCsv } from '../../utils/exportCsv';
+import { rankDealerBids } from '../../utils/dealerScoring';
+import { PrintableReceiptData } from '../../components/ReceiptVoucherModal';
 
 interface PoolNegotiationSectionProps {
   pool: NegotiationPool;
   allPools: NegotiationPool[];
   buyers: PoolBuyerSlot[];
   dealers: DealerPartner[];
+  dealerBids: DealerBid[];
   globalSearchQuery: string;
   onBackToPools: () => void;
   onSelectPool: (poolId: string) => void;
@@ -33,9 +42,13 @@ interface PoolNegotiationSectionProps {
     assignedDealer: string,
     validUntil: string
   ) => void;
+  onAcceptDealerBid: (bidId: string, validUntil: string) => void;
   onProcessBuyerRefund: (bookingId: string) => void;
   onSendDealerVoucher: (bookingId: string) => void;
   onCallCustomer: (customerName: string, phone: string) => void;
+  onPrintVoucher: (data: PrintableReceiptData) => void;
+  onOpenFulfillment: (buyer: PoolBuyerSlot) => void;
+  onPrintQuoteSummary?: () => void;
 }
 
 type DecisionTab = 'All' | 'Confirmed Deal' | 'Awaiting Response' | 'Refund Requested';
@@ -45,13 +58,18 @@ export const PoolNegotiationSection: React.FC<PoolNegotiationSectionProps> = ({
   allPools,
   buyers,
   dealers,
+  dealerBids,
   globalSearchQuery,
   onBackToPools,
   onSelectPool,
   onPublishFinalQuote,
+  onAcceptDealerBid,
   onProcessBuyerRefund,
   onSendDealerVoucher,
   onCallCustomer,
+  onPrintVoucher,
+  onOpenFulfillment,
+  onPrintQuoteSummary,
 }) => {
   const [negotiatedPrice, setNegotiatedPrice] = useState<number>(
     pool.finalNegotiatedPrice ?? Math.max(50000, pool.standardOnRoadPrice - 115000)
@@ -123,6 +141,50 @@ export const PoolNegotiationSection: React.FC<PoolNegotiationSectionProps> = ({
         .includes(q);
     });
   }, [poolBuyers, decisionTab, tableSearch, globalSearchQuery]);
+
+  const rankedDealerBids = useMemo(() => {
+    return dealerBids
+      .filter((b) => b.poolId === pool.id)
+      .slice()
+      .sort((a, b) => a.offeredOnRoadPrice - b.offeredOnRoadPrice);
+  }, [dealerBids, pool.id]);
+
+  const bidScoreMap = useMemo(
+    () =>
+      rankDealerBids(
+        rankedDealerBids,
+        pool.standardOnRoadPrice,
+        pool.targetBuyers,
+        dealers
+      ),
+    [rankedDealerBids, pool.standardOnRoadPrice, pool.targetBuyers, dealers]
+  );
+
+  const handleExportBuyersCsv = () => {
+    exportToCsv(
+      `buyers-${pool.id}.csv`,
+      [
+        'Booking ID',
+        'Customer Name',
+        'Phone',
+        'Variant',
+        'Color',
+        'Razorpay Payment ID',
+        'Decision Status',
+        'Voucher Sent',
+      ],
+      filteredBuyers.map((b) => [
+        b.bookingId,
+        b.customerName,
+        b.customerPhone,
+        b.variant,
+        b.color,
+        b.razorpayPaymentId,
+        b.decisionStatus,
+        b.voucherSent ? 'Yes' : 'No',
+      ])
+    );
+  };
 
   const customerSavings = Math.max(0, pool.standardOnRoadPrice - negotiatedPrice);
   const savingsPct =
@@ -389,6 +451,155 @@ export const PoolNegotiationSection: React.FC<PoolNegotiationSectionProps> = ({
         </div>
       </section>
 
+      {/* Competing Dealer Bids Comparison Panel */}
+      <section className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden">
+        <div className="px-6 py-4 border-b border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-2">
+              <Gavel className="w-4 h-4 text-[#0B192C]" />
+              <h3 className="text-base font-extrabold text-[#0B192C]">
+                Live Competing Dealer Bids ({rankedDealerBids.length})
+              </h3>
+            </div>
+            <p className="text-xs text-[#64748B] mt-0.5">
+              Auto-ranked by composite score (price, SLA speed, VIN units, verification).
+            </p>
+          </div>
+          {onPrintQuoteSummary && (
+            <button
+              type="button"
+              onClick={onPrintQuoteSummary}
+              className="h-9 px-3.5 bg-[#0B192C] hover:bg-[#162B47] text-white text-xs font-bold rounded-lg inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap self-start sm:self-auto"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              Print Quote Summary PDF
+            </button>
+          )}
+        </div>
+
+        {rankedDealerBids.length === 0 ? (
+          <div className="px-6 py-8 text-center text-xs text-[#64748B]">
+            No dealer bids submitted for this cohort yet. Switch to the Dealer Bidding Portal to
+            submit a live quote.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[11px] font-bold text-[#64748B] uppercase tracking-wider">
+                  <th className="py-2.5 px-6">Partner Dealer</th>
+                  <th className="py-2.5 px-4 text-right">Bid On-Road</th>
+                  <th className="py-2.5 px-4 text-right">Savings vs Market</th>
+                  <th className="py-2.5 px-4">SLA &amp; VIN Units</th>
+                  <th className="py-2.5 px-4">Included Perks</th>
+                  <th className="py-2.5 px-4">Status</th>
+                  <th className="py-2.5 px-6 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E2E8F0] text-xs">
+                {rankedDealerBids.map((bid, idx) => {
+                  const savings = Math.max(0, pool.standardOnRoadPrice - bid.offeredOnRoadPrice);
+                  const isLowest = idx === 0;
+                  const scoreInfo = bidScoreMap.get(bid.id);
+                  return (
+                    <tr
+                      key={bid.id}
+                      className={scoreInfo?.isTopPick || isLowest ? 'bg-[#ECFDF5]/40' : 'hover:bg-[#F8FAFC]'}
+                    >
+                      <td className="py-3.5 px-6">
+                        <div className="font-bold text-[#0B192C] flex flex-wrap items-center gap-1.5">
+                          <span>{bid.dealerName}</span>
+                          {scoreInfo?.isTopPick && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#059669] text-white text-[10px] font-bold">
+                              #1 Top Pick · {scoreInfo.score}/100
+                            </span>
+                          )}
+                          {!scoreInfo?.isTopPick && scoreInfo && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#0B192C] text-white text-[10px] font-bold tabular-nums">
+                              #{scoreInfo.rank} · {scoreInfo.score}/100
+                            </span>
+                          )}
+                          {scoreInfo && (
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                                scoreInfo.tierTone === 'emerald'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : scoreInfo.tierTone === 'amber'
+                                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                  : 'bg-slate-100 text-slate-600 border-slate-200'
+                              }`}
+                            >
+                              {scoreInfo.tierLabel}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-[#64748B] mt-0.5">
+                          {bid.submittedAt} · {bid.city}
+                          {scoreInfo?.speedBadge === 'Fast Dispatch' && ' · Fast Dispatch'}
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-4 text-right font-extrabold text-[#0B192C] tabular-nums">
+                        {formatAdminINR(bid.offeredOnRoadPrice)}
+                      </td>
+                      <td className="py-3.5 px-4 text-right font-bold text-[#059669] tabular-nums">
+                        -{formatAdminINR(savings)}
+                      </td>
+                      <td className="py-3.5 px-4 tabular-nums whitespace-nowrap">
+                        <div className="font-semibold text-[#0F172A]">
+                          {bid.deliverySlaDays} days SLA
+                        </div>
+                        <div className="text-[11px] text-[#64748B]">
+                          {bid.guaranteedVinUnits} VIN units
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-4 text-[#44474C] max-w-[190px]">
+                        {bid.perks.join(', ') || 'Standard fleet slab'}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold border ${
+                            bid.status === 'Accepted'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : bid.status === 'Declined'
+                              ? 'bg-slate-100 text-slate-600 border-slate-200'
+                              : 'bg-amber-50 text-amber-800 border-amber-200'
+                          }`}
+                        >
+                          {bid.status}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-6 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNegotiatedPrice(bid.offeredOnRoadPrice);
+                              setAssignedDealer(bid.dealerName);
+                            }}
+                            className="px-2.5 py-1.5 bg-white border border-[#E2E8F0] hover:border-[#0B192C] text-[#0B192C] text-[11px] font-bold rounded-lg cursor-pointer whitespace-nowrap"
+                          >
+                            Pre-fill
+                          </button>
+                          {bid.status !== 'Accepted' && (
+                            <button
+                              type="button"
+                              onClick={() => onAcceptDealerBid(bid.id, quoteValidityDate)}
+                              className="px-3 py-1.5 bg-[#059669] hover:bg-[#047857] text-white text-[11px] font-bold rounded-lg cursor-pointer whitespace-nowrap"
+                            >
+                              Accept &amp; Publish
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
       {/* 3. Registered Buyers & ₹5,000 Slot List Table */}
       <section className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden">
         <div className="px-6 py-4 border-b border-[#E2E8F0] flex flex-col xl:flex-row xl:items-center justify-between gap-4">
@@ -427,17 +638,27 @@ export const PoolNegotiationSection: React.FC<PoolNegotiationSectionProps> = ({
               ))}
             </div>
 
-            {/* Table Search */}
-            <div className="relative w-full sm:w-56">
-              <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={tableSearch}
-                onChange={(e) => setTableSearch(e.target.value)}
-                placeholder="Filter buyer or Razorpay ID..."
-                aria-label="Filter registered buyers"
-                className="w-full h-9 pl-8 pr-3 text-xs bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg focus:outline-none focus:bg-white focus:border-[#0B192C]"
-              />
+            {/* Table Search + CSV Export */}
+            <div className="flex items-center gap-2">
+              <div className="relative w-full sm:w-52">
+                <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={tableSearch}
+                  onChange={(e) => setTableSearch(e.target.value)}
+                  placeholder="Filter buyer or Razorpay ID..."
+                  aria-label="Filter registered buyers"
+                  className="w-full h-9 pl-8 pr-3 text-xs bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg focus:outline-none focus:bg-white focus:border-[#0B192C]"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleExportBuyersCsv}
+                className="h-9 px-3 bg-white border border-[#E2E8F0] hover:border-[#0B192C] text-[#0B192C] text-xs font-bold rounded-lg inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                CSV
+              </button>
             </div>
           </div>
         </div>
@@ -511,35 +732,70 @@ export const PoolNegotiationSection: React.FC<PoolNegotiationSectionProps> = ({
                     </td>
 
                     <td className="py-3.5 px-6 text-right">
-                      {buyer.decisionStatus === 'Refund Requested' ? (
-                        <button
-                          type="button"
-                          onClick={() => onProcessBuyerRefund(buyer.bookingId)}
-                          className="px-3.5 py-2 bg-[#0B192C] text-white text-xs font-bold rounded-lg hover:bg-[#162B47] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                        >
-                          <RotateCcw className="w-3.5 h-3.5" />
-                          Process ₹5,000 Refund
-                        </button>
-                      ) : buyer.decisionStatus === 'Refunded' ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#64748B]">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-[#059669]" />
-                          Refund Settled
-                        </span>
-                      ) : buyer.voucherSent ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-bold text-[#059669]">
-                          <TicketCheck className="w-3.5 h-3.5" />
-                          Voucher Sent
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => onSendDealerVoucher(buyer.bookingId)}
-                          className="px-3.5 py-2 bg-white text-[#0B192C] border border-[#0B192C] hover:bg-[#F8FAFC] text-xs font-bold rounded-lg inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                        >
-                          <TicketCheck className="w-3.5 h-3.5" />
-                          Send Dealer Voucher
-                        </button>
-                      )}
+                      <div className="inline-flex items-center justify-end gap-1.5 flex-wrap">
+                        {buyer.decisionStatus !== 'Refunded' && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenFulfillment(buyer)}
+                            className="px-2.5 py-1.5 bg-[#F8FAFC] border border-[#E2E8F0] hover:border-[#0B192C] text-[#0B192C] text-xs font-bold rounded-lg inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                          >
+                            <Truck className="w-3.5 h-3.5" />
+                            VIN / PDI
+                          </button>
+                        )}
+                        {buyer.decisionStatus === 'Refund Requested' ? (
+                          <button
+                            type="button"
+                            onClick={() => onProcessBuyerRefund(buyer.bookingId)}
+                            className="px-3.5 py-2 bg-[#0B192C] text-white text-xs font-bold rounded-lg hover:bg-[#162B47] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            Process ₹5,000 Refund
+                          </button>
+                        ) : buyer.decisionStatus === 'Refunded' ? (
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#64748B]">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-[#059669]" />
+                            Refund Settled
+                          </span>
+                        ) : buyer.voucherSent ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onPrintVoucher({
+                                type: 'dealer-voucher',
+                                bookingId: buyer.bookingId,
+                                customerName: buyer.customerName,
+                                customerPhone: buyer.customerPhone,
+                                vehicleTitle: pool.vehicleModel,
+                                variant: buyer.variant,
+                                color: buyer.color,
+                                city: pool.city,
+                                dealerName: assignedDealer,
+                                paymentId: buyer.razorpayPaymentId,
+                                escrowPaid: 5000,
+                                standardOnRoad: pool.standardOnRoadPrice,
+                                negotiatedOnRoad: negotiatedPrice,
+                                savings: customerSavings,
+                                issuedDate: 'Today',
+                                validUntil: quoteValidityDate,
+                              })
+                            }
+                            className="px-3 py-1.5 bg-[#ECFDF5] border border-[#A7F3D0] text-[#059669] hover:bg-[#D1FAE5] text-xs font-bold rounded-lg inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                            Print Voucher
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onSendDealerVoucher(buyer.bookingId)}
+                            className="px-3.5 py-2 bg-white text-[#0B192C] border border-[#0B192C] hover:bg-[#F8FAFC] text-xs font-bold rounded-lg inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                          >
+                            <TicketCheck className="w-3.5 h-3.5" />
+                            Send Dealer Voucher
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))

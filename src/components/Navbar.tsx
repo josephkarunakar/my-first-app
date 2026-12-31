@@ -1,6 +1,7 @@
 import React from 'react';
 import { Building2, Compass, FileCheck2, LayoutGrid } from 'lucide-react';
 import { AppTab } from '../types';
+import { useLanguage } from '../i18n/LanguageContext';
 
 interface NavbarProps {
   activeTab: AppTab;
@@ -15,11 +16,12 @@ export const Navbar: React.FC<NavbarProps> = ({
   onJoinFeatured,
   bookingsCount,
 }) => {
+  const { t } = useLanguage();
   const navItems: { id: AppTab; label: string }[] = [
-    { id: 'discover', label: 'Discover Pools' },
-    { id: 'detail', label: 'Pool Configurator' },
-    { id: 'makes', label: 'Makes & Dealers' },
-    { id: 'bookings', label: `My Bookings (${bookingsCount})` },
+    { id: 'discover', label: t('navDiscover') },
+    { id: 'detail', label: t('navConfigurator') },
+    { id: 'makes', label: t('navMakes') },
+    { id: 'bookings', label: `${t('navBookings')} (${bookingsCount})` },
   ];
 
   return (
@@ -67,7 +69,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               onClick={onJoinFeatured}
               className="px-4 py-2.5 text-xs md:text-sm font-semibold text-white bg-[#0B192C] rounded-lg hover:bg-[#162B47] active:scale-[0.99] transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B192C] focus-visible:ring-offset-2"
             >
-              Join Active Pool
+              {t('joinActivePool')}
             </button>
           </div>
         </div>
@@ -86,7 +88,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           }`}
         >
           <Compass className="w-4 h-4 mb-0.5" />
-          <span className="whitespace-nowrap">Pools</span>
+          <span className="whitespace-nowrap">{t('mobilePools')}</span>
         </button>
         <button
           type="button"
@@ -96,7 +98,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           }`}
         >
           <LayoutGrid className="w-4 h-4 mb-0.5" />
-          <span className="whitespace-nowrap">Configure</span>
+          <span className="whitespace-nowrap">{t('mobileConfigure')}</span>
         </button>
         <button
           type="button"
@@ -106,7 +108,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           }`}
         >
           <Building2 className="w-4 h-4 mb-0.5" />
-          <span className="whitespace-nowrap">Dealers</span>
+          <span className="whitespace-nowrap">{t('mobileDealers')}</span>
         </button>
         <button
           type="button"
@@ -116,7 +118,9 @@ export const Navbar: React.FC<NavbarProps> = ({
           }`}
         >
           <FileCheck2 className="w-4 h-4 mb-0.5" />
-          <span className="whitespace-nowrap">Bookings ({bookingsCount})</span>
+          <span className="whitespace-nowrap">
+            {t('mobileBookings')} ({bookingsCount})
+          </span>
         </button>
       </nav>
     </>

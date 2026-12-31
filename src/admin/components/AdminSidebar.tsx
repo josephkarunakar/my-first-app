@@ -1,15 +1,20 @@
 import React from 'react';
 import {
+  ArrowUpRight,
   Building2,
   CarFront,
+  Gavel,
+  History,
   Layers,
   LayoutDashboard,
   LogOut,
   RotateCcw,
   ShieldCheck,
+  Store,
   X,
 } from 'lucide-react';
 import { AdminNavId } from '../adminTypes';
+import { PortalMode } from '../../types';
 
 interface AdminSidebarProps {
   activeNav: AdminNavId;
@@ -19,6 +24,7 @@ interface AdminSidebarProps {
   mobileOpen: boolean;
   onCloseMobile: () => void;
   onLogoutClick: () => void;
+  onSwitchPortal: (mode: PortalMode) => void;
 }
 
 export const AdminSidebar: React.FC<AdminSidebarProps> = ({
@@ -29,6 +35,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   mobileOpen,
   onCloseMobile,
   onLogoutClick,
+  onSwitchPortal,
 }) => {
   const navItems: {
     id: AdminNavId;
@@ -46,6 +53,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       count: pendingRefundCount,
     },
     { id: 'dealers', label: 'Dealer Network', icon: Building2 },
+    { id: 'audit', label: 'Audit Log & Comms', icon: History },
   ];
 
   const sidebarContent = (
@@ -121,23 +129,57 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         </nav>
       </div>
 
-      {/* Bottom Profile Card */}
-      <div className="p-3 border-t border-white/10">
-        <div className="bg-white/5 border border-white/10 rounded-xl px-3.5 py-3 flex items-center justify-between gap-2">
+      {/* Bottom Workspace Switchers + Profile Card */}
+      <div className="p-3 border-t border-white/10 space-y-2.5">
+        <div className="space-y-1.5">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1">
+            Switch Workspace
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              onCloseMobile();
+              onSwitchPortal('dealer');
+            }}
+            className="w-full h-8 px-2.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/10 text-[11px] font-semibold text-white flex items-center justify-between cursor-pointer whitespace-nowrap"
+          >
+            <span className="flex items-center gap-2">
+              <Gavel className="w-3.5 h-3.5 text-amber-300" />
+              Dealer Bidding Portal
+            </span>
+            <ArrowUpRight className="w-3 h-3 text-slate-400" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onCloseMobile();
+              onSwitchPortal('buyer');
+            }}
+            className="w-full h-8 px-2.5 rounded-lg bg-white/5 hover:bg-white/15 border border-white/10 text-[11px] font-semibold text-slate-200 flex items-center justify-between cursor-pointer whitespace-nowrap"
+          >
+            <span className="flex items-center gap-2">
+              <Store className="w-3.5 h-3.5 text-[#82F5C1]" />
+              Buyer Storefront
+            </span>
+            <ArrowUpRight className="w-3 h-3 text-slate-400" />
+          </button>
+        </div>
+
+        <div className="bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-lg bg-[#059669]/20 border border-[#10B981]/30 flex items-center justify-center text-xs font-extrabold text-[#82F5C1] shrink-0">
               OA
             </div>
             <div className="min-w-0">
               <div className="text-xs font-bold text-white truncate">Operations Admin</div>
-              <div className="text-[11px] text-slate-400 truncate">Pricing & Pool Desk</div>
+              <div className="text-[11px] text-slate-400 truncate">Pricing &amp; Pool Desk</div>
             </div>
           </div>
 
           <button
             type="button"
             onClick={onLogoutClick}
-            title="Session Options / Switch Portal"
+            title="Session Options / Reset Demo"
             aria-label="Session Options and Logout"
             className="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
           >

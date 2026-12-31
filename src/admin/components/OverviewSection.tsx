@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { NegotiationPool, PoolNegotiationStatus } from '../adminTypes';
 import { formatAdminINR, formatAdminLakhs } from '../adminData';
+import { AdminAnalyticsCharts } from './AdminAnalyticsCharts';
 
 interface OverviewSectionProps {
   pools: NegotiationPool[];
@@ -175,6 +176,13 @@ export const OverviewSection: React.FC<OverviewSectionProps> = ({
           </div>
         </div>
       </section>
+
+      {/* Live Analytics Charts (Escrow Trends, Status Donut, City Fill Breakdown) */}
+      <AdminAnalyticsCharts
+        pools={pools}
+        activeStatusFilter={tableFilter}
+        onStatusSegmentClick={(nextFilter) => setTableFilter(nextFilter)}
+      />
 
       {/* Main Action Table: Buyer Pools Requiring Price Negotiation */}
       <section className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden">

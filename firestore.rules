@@ -1,0 +1,287 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerified() && request.auth.token.email == 'joseph.karunakar@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() || (
+        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    // --- Entity Validators (called on BOTH create & update) ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'dealerId', 'wishlistPoolIds', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isValidString(data.email, 254)
+        && isValidString(data.displayName, 120)
+        && data.role in ['buyer', 'dealer', 'admin']
+        && (!('dealerId' in data) || isValidString(data.dealerId, 64))
+        && (!('wishlistPoolIds' in data) || (
+          data.wishlistPoolIds is list && data.wishlistPoolIds.size() <= 30 &&
+          (data.wishlistPoolIds.size() == 0 || data.wishlistPoolIds[0] is string)
+        ));
+    }
+
+    function isValidPoolCohort(data) {
+      return data.keys().hasAll(['id', 'vehicleModel', 'variant', 'brand', 'category', 'city', 'bookedBuyers', 'targetBuyers', 'standardOnRoadPrice', 'status'])
+        && data.keys().hasOnly(['id', 'vehicleModel', 'variant', 'brand', 'category', 'city', 'bookedBuyers', 'targetBuyers', 'standardOnRoadPrice', 'finalNegotiatedPrice', 'assignedDealer', 'quoteValidUntil', 'status', 'lastUpdated', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidString(data.vehicleModel, 120)
+        && isValidString(data.variant, 120)
+        && isValidString(data.brand, 64)
+        && data.category in ['SUV', 'Compact SUV', 'Two-Wheeler', 'EV', 'Sedan']
+        && data.city in ['Hyderabad', 'Bengaluru', 'Pune', 'Mumbai', 'Delhi NCR', 'Chennai']
+        && data.bookedBuyers is number && data.bookedBuyers >= 0 && data.bookedBuyers <= 1000
+        && data.targetBuyers is number && data.targetBuyers >= 1 && data.targetBuyers <= 1000
+        && data.standardOnRoadPrice is number && data.standardOnRoadPrice >= 10000
+        && (!('finalNegotiatedPrice' in data) || data.finalNegotiatedPrice == null || (data.finalNegotiatedPrice is number && data.finalNegotiatedPrice >= 10000))
+        && (!('assignedDealer' in data) || data.assignedDealer == null || isValidString(data.assignedDealer, 120))
+        && (!('quoteValidUntil' in data) || data.quoteValidUntil == null || isValidString(data.quoteValidUntil, 32))
+        && data.status in ['Forming', 'Ready for Negotiation', 'Quote Updated', 'Deal Locked']
+        && (!('lastUpdated' in data) || isValidString(data.lastUpdated, 64));
+    }
+
+    function isValidDealerBid(data) {
+      return data.keys().hasAll(['id', 'poolId', 'dealerId', 'dealerName', 'city', 'offeredOnRoadPrice', 'deliverySlaDays', 'guaranteedVinUnits', 'status'])
+        && data.keys().hasOnly(['id', 'poolId', 'dealerId', 'dealerName', 'city', 'offeredOnRoadPrice', 'deliverySlaDays', 'guaranteedVinUnits', 'perks', 'notes', 'submittedAt', 'submittedByUid', 'status', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.poolId)
+        && isValidId(data.dealerId)
+        && isValidString(data.dealerName, 120)
+        && data.city in ['Hyderabad', 'Bengaluru', 'Pune', 'Mumbai', 'Delhi NCR', 'Chennai']
+        && data.offeredOnRoadPrice is number && data.offeredOnRoadPrice >= 10000
+        && data.deliverySlaDays is number && data.deliverySlaDays >= 1 && data.deliverySlaDays <= 180
+        && data.guaranteedVinUnits is number && data.guaranteedVinUnits >= 1 && data.guaranteedVinUnits <= 500
+        && (!('perks' in data) || (
+          data.perks is list && data.perks.size() <= 10 &&
+          (data.perks.size() == 0 || data.perks[0] is string)
+        ))
+        && (!('notes' in data) || isValidString(data.notes, 500))
+        && (!('submittedAt' in data) || isValidString(data.submittedAt, 64))
+        && (!('submittedByUid' in data) || isValidString(data.submittedByUid, 128))
+        && data.status in ['Submitted', 'Accepted', 'Declined'];
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'tokenReference', 'poolId', 'brand', 'model', 'city', 'escrowPaid', 'stage'])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'tokenReference', 'poolId', 'brand', 'model', 'variantName',
+          'colorName', 'wheelSize', 'city', 'dealerName', 'imageUrl', 'exShowroom',
+          'poolSavings', 'onRoadPoolPrice', 'escrowPaid', 'stage', 'buyerName',
+          'buyerPhone', 'paymentMethod', 'razorpayPaymentId', 'quoteDecision',
+          'voucherSent', 'vinNumber', 'kycStatus', 'pdiStatus', 'pdiChecks',
+          'deliveryDate', 'deliverySlot', 'deliveryNotes', 'createdAtLabel',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidString(data.tokenReference, 64)
+        && isValidId(data.poolId)
+        && isValidString(data.brand, 64)
+        && isValidString(data.model, 120)
+        && data.city in ['Hyderabad', 'Bengaluru', 'Pune', 'Mumbai', 'Delhi NCR', 'Chennai']
+        && data.escrowPaid is number && data.escrowPaid >= 0 && data.escrowPaid <= 500000
+        && data.stage is number && data.stage >= 1 && data.stage <= 4
+        && (!('buyerName' in data) || isValidString(data.buyerName, 120))
+        && (!('buyerPhone' in data) || isValidString(data.buyerPhone, 32))
+        && (!('quoteDecision' in data) || data.quoteDecision in ['Pending Quote', 'Awaiting Response', 'Confirmed Deal', 'Refund Requested', 'Refunded'])
+        && (!('vinNumber' in data) || data.vinNumber == null || isValidString(data.vinNumber, 32))
+        && (!('kycStatus' in data) || data.kycStatus in ['Pending', 'Submitted', 'Verified'])
+        && (!('pdiStatus' in data) || data.pdiStatus in ['Pending', 'In Progress', 'Passed'])
+        && (!('pdiChecks' in data) || (
+          data.pdiChecks is list && data.pdiChecks.size() <= 16 &&
+          (data.pdiChecks.size() == 0 || data.pdiChecks[0] is string)
+        ))
+        && (!('deliveryDate' in data) || data.deliveryDate == null || isValidString(data.deliveryDate, 32))
+        && (!('deliverySlot' in data) || data.deliverySlot == null || isValidString(data.deliverySlot, 48))
+        && (!('deliveryNotes' in data) || isValidString(data.deliveryNotes, 400));
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['id', 'title', 'message', 'category', 'audience', 'actorRole', 'isRead', 'createdAt'])
+        && data.keys().hasOnly(['id', 'title', 'message', 'category', 'audience', 'actorRole', 'ownerId', 'poolId', 'bookingId', 'isRead', 'createdAt'])
+        && isValidId(data.id)
+        && isValidString(data.title, 120)
+        && isValidString(data.message, 400)
+        && data.category in ['pool', 'bid', 'quote', 'booking', 'refund', 'fulfillment']
+        && data.audience in ['all', 'admin', 'dealer', 'buyer']
+        && data.actorRole in ['admin', 'dealer', 'buyer', 'system']
+        && (!('ownerId' in data) || data.ownerId == null || isValidString(data.ownerId, 128))
+        && (!('poolId' in data) || data.poolId == null || isValidString(data.poolId, 128))
+        && (!('bookingId' in data) || data.bookingId == null || isValidString(data.bookingId, 128))
+        && data.isRead is bool;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Admins allowlist
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isValidId(adminUid) && isBootstrapAdmin();
+    }
+
+    // 2. Private User Profiles (PII strictly isolated)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isVerified()
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().role == 'buyer' || isBootstrapAdmin());
+      allow update: if isValidId(userId)
+        && isVerified()
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'wishlistPoolIds', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // 3. Shared Live Vehicle Pools (non-PII catalog/cohort status)
+    match /pools/{poolId} {
+      allow get: if isValidId(poolId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(poolId) && isAdmin() && isValidPoolCohort(incoming());
+      allow update: if isValidId(poolId)
+        && isVerified()
+        && isValidPoolCohort(incoming())
+        && (
+          isAdmin() || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['bookedBuyers', 'lastUpdated', 'updatedAt'])
+            && incoming().bookedBuyers == existing().bookedBuyers + 1
+          )
+        );
+      allow delete: if isValidId(poolId) && isAdmin();
+    }
+
+    // 4. Institutional Dealer Bids
+    match /dealerBids/{bidId} {
+      allow get: if isValidId(bidId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(bidId)
+        && isVerified()
+        && isValidDealerBid(incoming())
+        && (isAdmin() || (incoming().status == 'Submitted' && incoming().submittedByUid == request.auth.uid));
+      allow update: if isValidId(bidId)
+        && isVerified()
+        && isValidDealerBid(incoming())
+        && (
+          isAdmin() || (
+            existing().submittedByUid == request.auth.uid
+            && existing().status != 'Accepted'
+            && incoming().status == 'Submitted'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['offeredOnRoadPrice', 'deliverySlaDays', 'guaranteedVinUnits', 'perks', 'notes', 'submittedAt', 'status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(bidId) && isAdmin();
+    }
+
+    // 5. Private Buyer Bookings (PII + VIN/PDI/KYC/Delivery)
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(bookingId)
+        && isVerified()
+        && isValidBooking(incoming())
+        && (isAdmin() || (incoming().ownerId == request.auth.uid && incoming().createdAt == request.time))
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(bookingId)
+        && isVerified()
+        && isValidBooking(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            existing().ownerId == request.auth.uid
+            && existing().quoteDecision != 'Refunded'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'quoteDecision', 'stage', 'kycStatus', 'deliveryDate',
+              'deliverySlot', 'deliveryNotes', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(bookingId) && isAdmin();
+    }
+
+    // 6. Live Notifications & Activity Timeline
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && isSignedIn() && (
+        isAdmin() || existing().audience == 'all' || existing().ownerId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() || resource.data.audience == 'all' || resource.data.ownerId == request.auth.uid
+      );
+      allow create: if isValidId(notifId)
+        && isVerified()
+        && isValidNotification(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(notifId)
+        && isVerified()
+        && isValidNotification(incoming())
+        && (
+          isAdmin() || (
+            (existing().audience == 'all' || existing().ownerId == request.auth.uid)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['isRead'])
+          )
+        );
+      allow delete: if isValidId(notifId) && isAdmin();
+    }
+
+    // 7. Cloud Seed Metadata Sentinel
+    match /meta/{docId} {
+      allow get: if isValidId(docId) && isSignedIn();
+      allow create, update: if isValidId(docId) && isAdmin();
+      allow delete: if false;
+    }
+  }
+}
